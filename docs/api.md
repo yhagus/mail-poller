@@ -134,7 +134,7 @@ Send a pattern when the OTP:
 - has spaces or a dash inside, as in "482 913", or each digit in its own table cell
 - comes out as `ambiguous`, or as `none` although the Message has one
 
-Ignore `otp` in a Message that has only a link: a lone number in it, such as a postcode, is returned as the OTP. The same can happen when the OTP has only letters, or small letters, as in "k7qx2m".
+Ignore `otp` in a Message that has only a link: a lone number in it, such as a postcode, is returned as the OTP. The same can happen when the OTP has only letters, or small letters, as in "k7qx2m". And a Message that mentions a code without having one can give the number it does have, as in "Kode verifikasi untuk nomor pesanan: 48291377" and "Kode verifikasi dikirim ke 08123456".
 
 The pattern replaces the default rules. It is a regular expression in [Go's syntax](https://pkg.go.dev/regexp/syntax), which has no lookahead or lookbehind. The first capture group is the OTP, or the whole match when there is no group. In JSON, write each backslash twice:
 
