@@ -2,6 +2,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"maps"
@@ -42,9 +43,10 @@ func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger, now fun
 	a.route("/api/v1/health", methods{http.MethodGet: a.health})
 	a.route("/api/v1/admin/session", methods{
 		http.MethodGet:    a.requireSession(a.currentSession),
-		http.MethodPost:   a.signIn,
-		http.MethodDelete: a.requireSession(a.signOut),
+		http.MethodPost:   a.record(actorAdministrator, "sign_in", a.signIn),
+		http.MethodDelete: a.adminAction("sign_out", a.signOut),
 	})
+	a.route("/api/v1/admin/activity", methods{http.MethodGet: a.requireSession(a.listActivity)})
 	a.mux.Handle("/", a.handle(notFound))
 	return a
 }
@@ -84,21 +86,32 @@ func (a *API) route(pattern string, byMethod methods) {
 	}))
 }
 
-// handle turns the error a handler returns into a response. Anything but an
-// *apiError is logged and reaches the caller only as internal_error.
+// handle turns the error a handler returns into a response. A cause the caller must
+// not see is logged and reaches the caller only as internal_error.
 func (a *API) handle(next handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := next(w, r)
 		if err == nil {
 			return
 		}
-		known, ok := errors.AsType[*apiError](err)
-		if !ok {
+		visible := visibleError(r.Context(), err)
+		if visible == errInternal {
 			a.logger.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "error", err)
-			known = errInternal
 		}
-		writeError(w, known)
+		writeError(w, visible)
 	})
+}
+
+// visibleError returns what the caller gets to see of an error from a handler. ctx
+// is the request's context, which ends early when the caller leaves.
+func visibleError(ctx context.Context, err error) *apiError {
+	if visible, ok := errors.AsType[*apiError](err); ok {
+		return visible
+	}
+	if ctx.Err() != nil {
+		return errCallerDisconnected
+	}
+	return errInternal
 }
 
 func (a *API) health(w http.ResponseWriter, _ *http.Request) error {

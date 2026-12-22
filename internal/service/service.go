@@ -30,6 +30,8 @@ type Options struct {
 	Logger *slog.Logger
 	// Now is the clock behind every stored time and every expiry.
 	Now func() time.Time
+	// After waits on the same clock, as time.After does.
+	After func(time.Duration) <-chan time.Time
 }
 
 // Service is a running service.
@@ -37,8 +39,12 @@ type Service struct {
 	listener net.Listener
 	server   *http.Server
 	store    *store.Store
-	serving  sync.WaitGroup
 	failed   chan error
+	// background counts the goroutines that use the store, one per open connection
+	// included. Shutdown waits for them before it closes the store.
+	background sync.WaitGroup
+	// stopCleanup ends the hourly cleanup of the Activity log.
+	stopCleanup context.CancelFunc
 }
 
 // Start opens the data file and begins serving. The context covers startup only.
@@ -52,6 +58,9 @@ func Start(ctx context.Context, cfg config.Config, opts Options) (*Service, erro
 	if err != nil {
 		return nil, err
 	}
+	if err := deleteOldActivity(ctx, dataStore, opts.Now()); err != nil {
+		return nil, errors.Join(err, dataStore.Close())
+	}
 	var listen net.ListenConfig
 	listener, err := listen.Listen(ctx, "tcp", cfg.ListenAddr)
 	if err != nil {
@@ -59,6 +68,7 @@ func Start(ctx context.Context, cfg config.Config, opts Options) (*Service, erro
 	}
 
 	handler := splitAPI(api.New(cfg, dataStore, opts.Logger, opts.Now), pages)
+	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
 	s := &Service{
 		listener: listener,
 		// ReadTimeout and WriteTimeout stay unset: either one would cut off a
@@ -70,10 +80,13 @@ func Start(ctx context.Context, cfg config.Config, opts Options) (*Service, erro
 			IdleTimeout:       idleTimeout,
 			ErrorLog:          slog.NewLogLogger(opts.Logger.Handler(), slog.LevelWarn),
 		},
-		store:  dataStore,
-		failed: make(chan error, 1),
+		store:       dataStore,
+		failed:      make(chan error, 1),
+		stopCleanup: stopCleanup,
 	}
-	s.serving.Go(func() {
+	s.server.ConnState = s.countConnection
+	s.background.Go(func() { keepDeletingOldActivity(cleanupCtx, dataStore, opts) })
+	s.background.Go(func() {
 		if err := s.server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 			s.failed <- err
 		}
@@ -97,6 +110,17 @@ func splitAPI(apiHandler, pages http.Handler) http.Handler {
 	})
 }
 
+// countConnection keeps a connection's goroutine in s.background. server.Close
+// doesn't wait for running requests, and those still write to the Activity log.
+func (s *Service) countConnection(_ net.Conn, state http.ConnState) {
+	switch state {
+	case http.StateNew:
+		s.background.Add(1)
+	case http.StateClosed, http.StateHijacked:
+		s.background.Done()
+	}
+}
+
 // Addr returns the host:port the service listens on.
 func (s *Service) Addr() string {
 	return s.listener.Addr().String()
@@ -108,13 +132,15 @@ func (s *Service) Failed() <-chan error {
 	return s.failed
 }
 
-// Shutdown stops accepting requests, waits for running ones until ctx ends, then
-// closes the data file.
+// Shutdown stops accepting requests and waits for running ones until ctx ends. It
+// then cuts off the rest, waits for their handlers to return, and closes the data
+// file.
 func (s *Service) Shutdown(ctx context.Context) error {
 	err := s.server.Shutdown(ctx)
 	if err != nil {
 		err = errors.Join(fmt.Errorf("wait for running requests: %w", err), s.server.Close())
 	}
-	s.serving.Wait()
+	s.stopCleanup()
+	s.background.Wait()
 	return errors.Join(err, s.store.Close())
 }

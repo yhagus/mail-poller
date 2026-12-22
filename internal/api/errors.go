@@ -7,6 +7,10 @@ import (
 	"time"
 )
 
+// statusCallerDisconnected is what proxies commonly log for such a request. HTTP
+// defines no status for it, because nobody is left to receive one.
+const statusCallerDisconnected = 499
+
 // apiError is an error the caller is meant to see. Codes are part of the API
 // contract and never change. Messages may.
 type apiError struct {
@@ -37,6 +41,12 @@ var (
 		status:  http.StatusInternalServerError,
 		code:    "internal_error",
 		message: "Something went wrong in the service. Its log has the cause.",
+	}
+	// errCallerDisconnected reaches no caller. It is the outcome in the Activity log.
+	errCallerDisconnected = &apiError{
+		status:  statusCallerDisconnected,
+		code:    "caller_disconnected",
+		message: "The caller disconnected before the response was ready.",
 	}
 )
 

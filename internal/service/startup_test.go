@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestStartRefusesInvalidSettings(t *testing.T) {
@@ -81,7 +80,7 @@ func TestListensOnLocalhostByDefault(t *testing.T) {
 	const defaultAddr = "127.0.0.1:8080"
 	env := testEnv(filepath.Join(t.TempDir(), "mail-poller.db"), map[string]string{"MAIL_POLLER_LISTEN_ADDR": ""})
 
-	running, err := startWithEnv(t, env, time.Now)
+	running, err := startWithEnv(t, env, systemOptions(t))
 	if err != nil {
 		// Another program has the port. The error still names the address tried.
 		if !strings.Contains(err.Error(), defaultAddr) {

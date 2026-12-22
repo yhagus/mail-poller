@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -30,6 +32,7 @@ const (
 type testService struct {
 	t        *testing.T
 	clock    *testClock
+	console  *testConsole
 	dataPath string
 	env      map[string]string
 	running  *service.Service
@@ -45,6 +48,7 @@ func startService(t *testing.T, env map[string]string) *testService {
 	s := &testService{
 		t:         t,
 		clock:     &testClock{now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)},
+		console:   &testConsole{t: t},
 		dataPath:  dataPath,
 		env:       testEnv(dataPath, env),
 		transport: &http.Transport{},
@@ -64,7 +68,11 @@ func (s *testService) restart() {
 
 func (s *testService) start() {
 	s.t.Helper()
-	running, err := startWithEnv(s.t, s.env, s.clock.Now)
+	running, err := startWithEnv(s.t, s.env, service.Options{
+		Logger: slog.New(slog.NewTextHandler(s.console, nil)),
+		Now:    s.clock.Now,
+		After:  s.clock.After,
+	})
 	if err != nil {
 		s.t.Fatalf("start service: %v", err)
 	}
@@ -100,14 +108,23 @@ func testEnv(dataPath string, overrides map[string]string) map[string]string {
 }
 
 // startWithEnv starts the service the way main does, reading settings from env.
-func startWithEnv(t *testing.T, env map[string]string, now func() time.Time) (*service.Service, error) {
+func startWithEnv(t *testing.T, env map[string]string, opts service.Options) (*service.Service, error) {
 	t.Helper()
 	cfg, err := config.Load(func(name string) string { return env[name] })
 	if err != nil {
 		return nil, err
 	}
-	logger := slog.New(slog.NewTextHandler(t.Output(), nil))
-	return service.Start(t.Context(), cfg, service.Options{Logger: logger, Now: now})
+	return service.Start(t.Context(), cfg, opts)
+}
+
+// systemOptions are the options main uses, except that the console is the test's
+// output.
+func systemOptions(t *testing.T) service.Options {
+	return service.Options{
+		Logger: slog.New(slog.NewTextHandler(t.Output(), nil)),
+		Now:    time.Now,
+		After:  time.After,
+	}
 }
 
 // startError starts the service with settings it should refuse and returns the
@@ -115,7 +132,7 @@ func startWithEnv(t *testing.T, env map[string]string, now func() time.Time) (*s
 func startError(t *testing.T, env map[string]string) string {
 	t.Helper()
 	env = testEnv(filepath.Join(t.TempDir(), "mail-poller.db"), env)
-	running, err := startWithEnv(t, env, time.Now)
+	running, err := startWithEnv(t, env, systemOptions(t))
 	if err == nil {
 		if err := running.Shutdown(t.Context()); err != nil {
 			t.Errorf("stop service: %v", err)
@@ -127,8 +144,14 @@ func startError(t *testing.T, env map[string]string) string {
 
 // testClock is a clock that moves only when advanced.
 type testClock struct {
-	mu  sync.Mutex
-	now time.Time
+	mu     sync.Mutex
+	now    time.Time
+	timers []testTimer // Those that haven't fired yet.
+}
+
+type testTimer struct {
+	at    time.Time
+	fires chan time.Time
 }
 
 func (c *testClock) Now() time.Time {
@@ -137,10 +160,61 @@ func (c *testClock) Now() time.Time {
 	return c.now
 }
 
+// After returns a channel that delivers once the clock has been advanced by d.
+func (c *testClock) After(d time.Duration) <-chan time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	timer := testTimer{at: c.now.Add(d), fires: make(chan time.Time, 1)}
+	c.timers = append(c.timers, timer)
+	return timer.fires
+}
+
 func (c *testClock) Advance(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.now = c.now.Add(d)
+	c.timers = slices.DeleteFunc(c.timers, func(timer testTimer) bool {
+		if timer.at.After(c.now) {
+			return false
+		}
+		timer.fires <- c.now
+		return true
+	})
+}
+
+// waitForTimer waits until the service is waiting for the clock. The work that the
+// last Advance started in the background is done by then.
+func (c *testClock) waitForTimer(t *testing.T) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		c.mu.Lock()
+		waiting := len(c.timers) > 0
+		c.mu.Unlock()
+		if waiting {
+			return
+		}
+	}
+	t.Fatal("the service isn't waiting for the clock")
+}
+
+// testConsole keeps what the service logs, and shows it in the test's output.
+type testConsole struct {
+	t    *testing.T
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (c *testConsole) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.text.Write(p)
+	return c.t.Output().Write(p)
+}
+
+func (c *testConsole) String() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.text.String()
 }
 
 // apiCaller calls the API and keeps cookies between requests, as a browser does.
