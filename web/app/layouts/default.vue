@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import type { NavigationMenuItem } from '@nuxt/ui'
 
+const route = useRoute()
 const session = useSession()
 const toast = useToast()
 
-const pages: NavigationMenuItem[] = [
-  { label: 'Mailboxes', icon: 'i-lucide-mailbox', to: '/mailboxes' },
+const pages = computed<NavigationMenuItem[]>(() => [
+  // The router doesn't count the page of one Mailbox as part of this one.
+  { label: 'Mailboxes', icon: 'i-lucide-mailbox', to: '/mailboxes', active: route.path.startsWith('/mailboxes') },
   { label: 'Clients', icon: 'i-lucide-key-round', to: '/clients' },
   { label: 'Activity log', icon: 'i-lucide-scroll-text', to: '/activity' },
-]
+])
 
 const isSigningOut = ref(false)
 
