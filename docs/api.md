@@ -15,7 +15,7 @@
 - Every path starts with `/api/v1`.
 - Requests with a body need `Content-Type: application/json`. A body has at most 64 KiB, and a field that the endpoint doesn't know is an error, so a misspelled filter is never ignored.
 - An optional field that is `null` counts as not sent.
-- In a response every field is always there. One that doesn't apply is `null`, and a list without items is `[]`.
+- In a response every field is always there. One that doesn't apply is `null`, and a list without items is `[]`. The one exception is `details` in an error, which only some codes have.
 - Times are RFC 3339 in UTC, such as `2026-01-02T03:04:05Z`.
 - Percent-encode names in a path: the Mailbox `Sign up` is `/api/v1/mailboxes/Sign%20up`.
 
@@ -122,7 +122,7 @@ Send a pattern when the OTP:
 - has spaces or a dash inside, as in "482 913", or each digit in its own table cell
 - comes out as `ambiguous`
 
-Also ignore `otp` in an email that has only a link: a lone number in it, such as a postcode, is returned as the OTP.
+Also ignore `otp` in a Message that has only a link: a lone number in it, such as a postcode, is returned as the OTP.
 
 The pattern replaces the default rules. It is a regular expression in [Go's syntax](https://pkg.go.dev/regexp/syntax), which has no lookahead or lookbehind. The first capture group is the OTP, or the whole match when there is no group. In JSON, write each backslash twice:
 
@@ -209,7 +209,7 @@ One more code is never sent, because nobody is left to receive it: `caller_disco
 }
 ```
 
-- `rejectedMessages` is 0: nothing arrived in the folder after the Bookmark. Check that the application sent the email, that the Bookmark was taken before that, and that the email isn't in another folder, such as Junk. Slow delivery needs a longer `timeoutSeconds`.
+- `rejectedMessages` is 0: nothing arrived in the folder after the Bookmark. Check that the application sent the email, that the Bookmark was taken before that, and that the Message isn't in another folder, such as Junk. Slow delivery needs a longer `timeoutSeconds`.
 - `rejectedMessages` is higher: Messages arrived, but your filters rejected them. Compare the filters with a Message.
 
 Some HTTP clients repeat a request by themselves after status 408, such as curl with `--retry`. Turn that off for a Poll, or it waits all over again.

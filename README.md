@@ -117,9 +117,14 @@ type PollFields = {
   linkText?: string
 }
 
+type Otp =
+  | { status: 'found', value: string, candidates: [] }
+  | { status: 'ambiguous', value: null, candidates: string[] }
+  | { status: 'none', value: null, candidates: [] }
+
 type PollResult = {
   message: { subject: string, text: string | null, html: string | null }
-  otp: { status: 'found' | 'none' | 'ambiguous', value: string | null, candidates: string[] }
+  otp: Otp
   links: { url: string, text: string | null }[]
 }
 
@@ -199,9 +204,9 @@ test('a new user confirms the email address', async ({ page, mailbox, recipient 
   await page.getByRole('button', { name: 'Sign up' }).click()
 
   const { otp } = await mailbox.poll({ bookmark, recipient })
-  expect(otp).toMatchObject({ status: 'found' })
+  if (otp.status !== 'found') throw new Error(`The OTP is ${otp.status}.`)
 
-  await page.getByLabel('Code').fill(otp.value!)
+  await page.getByLabel('Code').fill(otp.value)
   await page.getByRole('button', { name: 'Confirm' }).click()
   await expect(page.getByText('Welcome')).toBeVisible()
 })
