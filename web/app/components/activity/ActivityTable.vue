@@ -23,11 +23,6 @@ function whoActed({ actor, client }: ActivityEntry): string {
   return actor === 'client' && client ? nameClient(client) : actor
 }
 
-/** Adds the client ID, because two Clients can have the same name. */
-function nameClient({ name, clientId }: NonNullable<ActivityEntry['client']>): string {
-  return `${name} (${clientId})`
-}
-
 /** Names the Client that the administrator acted on, and the filters that were used. */
 function describeAction({ actor, client, filters }: ActivityEntry): string {
   const usedFilters = Object.entries(filters ?? {})
