@@ -32,13 +32,9 @@ async function handleSubmit() {
         class="space-y-4"
         @submit.prevent="handleSubmit"
       >
-        <UAlert
+        <FormFailure
           v-if="formError.general"
-          role="alert"
-          color="error"
-          variant="subtle"
-          icon="i-lucide-circle-alert"
-          :title="formError.general"
+          :message="formError.general"
         />
         <UFormField
           label="Administrator password"

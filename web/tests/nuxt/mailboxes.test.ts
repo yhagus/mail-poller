@@ -95,7 +95,7 @@ describe('adding a Mailbox', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'STARTTLS' }))
     await userEvent.type(screen.getByLabelText('Username'), 'qa@example.com')
     await userEvent.type(screen.getByLabelText('Password'), 'invented')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add Mailbox' }))
 
     expect(await screen.findByRole('row', { name: /orders/ })).toBeVisible()
     expect(answerCreate).toHaveBeenCalledExactlyOnceWith({
@@ -113,7 +113,7 @@ describe('adding a Mailbox', () => {
     await fillNewMailbox()
     answerCreate.mockImplementation(() => refuse(400, 'invalid_request', { field: 'name' }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add Mailbox' }))
 
     await waitFor(() =>
       expect(screen.getByLabelText('Name')).toHaveAccessibleDescription('A message for callers of the API.'),
@@ -125,7 +125,7 @@ describe('adding a Mailbox', () => {
     await fillNewMailbox()
     const { promise: response, resolve: finishSaving } = Promise.withResolvers<Response>()
     answerCreate.mockImplementation(() => response)
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add Mailbox' }))
 
     await userEvent.keyboard('{Escape}')
     finishSaving(refuse(500, 'internal_error'))
@@ -225,7 +225,7 @@ describe('editing a Mailbox', () => {
 
     await userEvent.clear(screen.getByLabelText('Host'))
     await userEvent.type(screen.getByLabelText('Host'), 'mail.example.org')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(answerUpdate).toHaveBeenCalledExactlyOnceWith({
