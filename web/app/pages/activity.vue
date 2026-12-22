@@ -12,6 +12,8 @@ const { data: page, status, error, refresh } = useApiFetch<ActivityPage>('/activ
   query: computed(() => withoutEmpty({ ...filters.value, cursor: cursor.value })),
 })
 const isLoading = computed(() => status.value === 'pending')
+// While other filters are loading, the page still has the entries of the ones before.
+const isEmpty = computed(() => !isLoading.value && page.value?.entries.length === 0)
 const loadError = computed(() =>
   placeFormError(error.value ? readApiError(error.value) : null, activityFilterNames),
 )
@@ -26,15 +28,10 @@ function pageLocation(shownFilters: ActivityFilters, shownCursor = ''): PageLoca
     <template #header>
       <UDashboardNavbar title="Activity log">
         <template #right>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-refresh-cw"
-            :loading="isLoading"
-            @click="refresh()"
-          >
-            Refresh
-          </UButton>
+          <RefreshButton
+            :is-loading="isLoading"
+            @refresh="refresh()"
+          />
         </template>
       </UDashboardNavbar>
     </template>
@@ -66,14 +63,17 @@ function pageLocation(shownFilters: ActivityFilters, shownCursor = ''): PageLoca
       />
 
       <template v-if="!error">
+        <UEmpty
+          v-if="isEmpty"
+          icon="i-lucide-scroll-text"
+          :title="hasFilters ? 'No entries match these filters' : 'No entries'"
+          :description="hasFilters ? 'Names have to match exactly.' : undefined"
+        />
         <ActivityTable
+          v-else
           :entries="page?.entries ?? []"
           :is-loading="isLoading"
-        >
-          <template #empty>
-            {{ hasFilters ? 'No entries match these filters. Names have to match exactly.' : 'No entries.' }}
-          </template>
-        </ActivityTable>
+        />
 
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-xs text-muted">

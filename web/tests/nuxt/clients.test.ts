@@ -103,6 +103,8 @@ describe('the Clients page', () => {
     await renderSuspended(App, { route: '/clients' })
 
     expect(await screen.findByText('No Clients yet')).toBeVisible()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^Times are in your time zone/)).not.toBeInTheDocument()
   })
 
   it('creates a Client and shows its secret until the administrator is done', async () => {

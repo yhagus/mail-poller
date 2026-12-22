@@ -77,8 +77,5 @@ const columns: TableColumn<ManagedClient>[] = [
         Loading Clients
       </LoadingNote>
     </template>
-    <template #empty>
-      <slot name="empty" />
-    </template>
   </UTable>
 </template>

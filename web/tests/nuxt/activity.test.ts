@@ -113,6 +113,7 @@ describe('the Activity log page', () => {
     await renderSuspended(App, { route: '/activity?client=nobody' })
 
     expect(await screen.findByText(/^No entries match these filters/)).toBeVisible()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
   it('shows what is wrong with a filter next to it', async () => {

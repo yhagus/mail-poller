@@ -35,16 +35,10 @@ async function removeMailbox() {
     <template #header>
       <UDashboardNavbar title="Mailboxes">
         <template #right>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-refresh-cw"
-            aria-label="Refresh"
-            :loading="isLoading"
-            @click="refresh()"
-          >
-            <span class="max-sm:hidden">Refresh</span>
-          </UButton>
+          <RefreshButton
+            :is-loading="isLoading"
+            @refresh="refresh()"
+          />
           <UButton
             icon="i-lucide-plus"
             @click="openForm(null)"

@@ -48,16 +48,10 @@ async function handleRefresh() {
           />
         </template>
         <template #right>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-refresh-cw"
-            aria-label="Refresh"
-            :loading="isRefreshing"
-            @click="handleRefresh"
-          >
-            <span class="max-sm:hidden">Refresh</span>
-          </UButton>
+          <RefreshButton
+            :is-loading="isRefreshing"
+            @refresh="handleRefresh"
+          />
         </template>
       </UDashboardNavbar>
     </template>

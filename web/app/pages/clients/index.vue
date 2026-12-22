@@ -3,8 +3,9 @@ useHead({ title: 'Clients' })
 
 const { $api } = useNuxtApp()
 
-const { data, status, error, refresh } = useApiFetch<{ clients: ManagedClient[] }>('/clients')
+const { data: list, status, error, refresh } = useApiFetch<{ clients: ManagedClient[] }>('/clients')
 const isLoading = computed(() => status.value === 'pending')
+const isEmpty = computed(() => list.value?.clients.length === 0)
 
 const isCreating = ref(false)
 const change = shallowRef<ClientChange | null>(null)
@@ -40,15 +41,10 @@ function showCredentials(client: IssuedClient): void {
     <template #header>
       <UDashboardNavbar title="Clients">
         <template #right>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-refresh-cw"
-            :loading="isLoading"
-            @click="refresh()"
-          >
-            Refresh
-          </UButton>
+          <RefreshButton
+            :is-loading="isLoading"
+            @refresh="refresh()"
+          />
           <UButton
             ref="createButton"
             icon="i-lucide-plus"
@@ -68,22 +64,18 @@ function showCredentials(client: IssuedClient): void {
         :is-retrying="isLoading"
         @retry="refresh()"
       />
-
+      <UEmpty
+        v-else-if="isEmpty"
+        icon="i-lucide-key-round"
+        title="No Clients yet"
+        description="Create one for each QA engineer, so that everyone has their own access."
+      />
       <template v-else>
         <ClientTable
-          :clients="data?.clients ?? []"
+          :clients="list?.clients ?? []"
           :is-loading="isLoading"
           @choose="startChange"
-        >
-          <template #empty>
-            <UEmpty
-              variant="naked"
-              icon="i-lucide-key-round"
-              title="No Clients yet"
-              description="Create one for each QA engineer, so that everyone has their own access."
-            />
-          </template>
-        </ClientTable>
+        />
         <p class="text-xs text-muted">
           Times are in your time zone, {{ localTimeZone }}. A Client may have been used up to a minute later than shown.
         </p>

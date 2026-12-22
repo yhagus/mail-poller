@@ -93,8 +93,5 @@ function describeHiddenColumns(entry: ActivityEntry): string {
         Loading entries
       </LoadingNote>
     </template>
-    <template #empty>
-      <slot name="empty" />
-    </template>
   </UTable>
 </template>
