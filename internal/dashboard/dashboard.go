@@ -21,6 +21,16 @@ var embedded embed.FS
 // always makes one, so it also tells whether the dashboard is built.
 const fallbackPage = "200.html"
 
+// contentPolicy lets the dashboard load only its own files, and keeps other sites from
+// showing it in a frame. It also covers the HTML of a Message, because a page passes its
+// policy on to a frame it fills itself. Inline scripts are allowed because Nuxt starts the
+// dashboard with one.
+const contentPolicy = "default-src 'self'; " +
+	"script-src 'self' 'unsafe-inline'; " +
+	"style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data:; " +
+	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
 // Handler returns a handler for every path outside the API. A path without a
 // file gets the fallback page, so that the dashboard can route it in the browser.
 func Handler() (http.Handler, error) {
@@ -34,6 +44,9 @@ func Handler() (http.Handler, error) {
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", contentPolicy)
+		w.Header().Set("Referrer-Policy", "no-referrer") // Page addresses hold Mailbox names.
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

@@ -68,3 +68,18 @@ func TestUnknownPathsReturnDashboardFallbackPage(t *testing.T) {
 		}
 	}
 }
+
+func TestDashboardLoadsNothingFromOtherSites(t *testing.T) {
+	t.Parallel()
+	home := startService(t, nil).newCaller(t).request("GET", "/", nil)
+
+	policy := home.header.Get("Content-Security-Policy")
+	for _, rule := range []string{"default-src 'self'", "img-src 'self' data:", "frame-ancestors 'none'"} {
+		if !strings.Contains(policy, rule) {
+			t.Errorf("Content-Security-Policy = %q, want it to have %q", policy, rule)
+		}
+	}
+	if got := home.header.Get("Referrer-Policy"); got != "no-referrer" {
+		t.Errorf("Referrer-Policy = %q, want no-referrer", got)
+	}
+}
