@@ -6,11 +6,14 @@
   --font-sans: "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
-/* The default shade is too light for white text on it. */
+/* The default shades are too light: white text on them, and red text on a red tint,
+   need a contrast of 4.5 to 1. */
 :root {
   --ui-primary: var(--ui-color-primary-600);
+  --ui-error: var(--ui-color-error-700);
 }
 
 .dark {
   --ui-primary: var(--ui-color-primary-400);
+  --ui-error: var(--ui-color-error-400);
 }

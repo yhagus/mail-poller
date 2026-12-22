@@ -8,10 +8,17 @@ const builtDashboard = join(repository, 'internal/dashboard/dist/200.html')
 
 /** The binary under test. It is built anew for each run and never the one in use. */
 export const servicePath = fileURLToPath(new URL('../../.e2e/mail-poller', import.meta.url))
+/** The mail server that `imap-server.ts` runs. */
+export const imapServerPath = fileURLToPath(new URL('../../.e2e/imap-server', import.meta.url))
 
 export default function buildService(): void {
   if (!existsSync(builtDashboard)) {
     throw new Error('The dashboard isn\'t built, so the binary would serve its placeholder. Run "bun run build" first.')
   }
-  execFileSync('go', ['build', '-o', servicePath, '.'], { cwd: repository, stdio: 'inherit' })
+  buildGo('.', servicePath)
+  buildGo('./internal/imaptest/testserver', imapServerPath)
+}
+
+function buildGo(goPackage: string, binaryPath: string): void {
+  execFileSync('go', ['build', '-o', binaryPath, goPackage], { cwd: repository, stdio: 'inherit' })
 }

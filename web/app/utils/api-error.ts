@@ -35,13 +35,16 @@ export function readApiError(thrown: unknown): ApiError {
   return new ApiError({ code: 'unexpected_error', message: 'Something went wrong in the dashboard. Reload the page.' })
 }
 
+/** The error of a request that got no answer. */
+export function unreachableError(): ApiError {
+  return new ApiError({
+    code: 'unreachable',
+    message: 'The service didn\'t answer. Check that it is running, then try again.',
+  })
+}
+
 function readFetchError({ response, data }: FetchError): ApiError {
-  if (!response) {
-    return new ApiError({
-      code: 'unreachable',
-      message: 'The service didn\'t answer. Check that it is running, then try again.',
-    })
-  }
+  if (!response) return unreachableError()
   const info = readErrorBody(data)
   if (!info) {
     return new ApiError({
