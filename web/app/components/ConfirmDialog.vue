@@ -18,9 +18,22 @@ const isOpen = defineModel<boolean>('open', { required: true })
 const { submit, isSubmitting, formError, clearError } = useFormSubmit([], () => props.action())
 watch(isOpen, clearError)
 
+let hasWorked = false
+
 async function handleConfirm() {
-  const isDone = await submit()
-  if (isDone) isOpen.value = false
+  hasWorked = await submit()
+  if (hasWorked) isOpen.value = false
+}
+
+/**
+ * A closed dialog returns the focus to what opened it. After the action, that may be gone
+ * or about to go with its row, and a keyboard would start again at the top of the page.
+ */
+function handleClosed(event: Event) {
+  if (!hasWorked) return
+  hasWorked = false
+  event.preventDefault()
+  document.querySelector('main')?.focus()
 }
 </script>
 
@@ -31,6 +44,7 @@ async function handleConfirm() {
     :description="description"
     :dismissible="!isSubmitting"
     :close="!isSubmitting"
+    :content="{ onCloseAutoFocus: handleClosed }"
     :ui="{ footer: 'justify-end' }"
   >
     <template

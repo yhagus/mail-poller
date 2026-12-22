@@ -320,6 +320,8 @@ describe('removing a Mailbox', () => {
 
     await waitFor(() => expect(screen.queryByText('sign-up')).toBeNull())
     expect(answerRemove).toHaveBeenCalledOnce()
+    // The menu that opened the dialog is gone, so a keyboard goes on from the page's content.
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
   })
 
   it('returns to the menu of the row when canceled, also with only a keyboard', async () => {

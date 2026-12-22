@@ -62,7 +62,11 @@ async function handleSignOut() {
       </template>
     </UDashboardSidebar>
 
-    <main class="flex min-w-0 flex-1">
+    <!-- It can take the focus when what had it is gone (ConfirmDialog.vue). -->
+    <main
+      tabindex="-1"
+      class="flex min-w-0 flex-1 outline-none"
+    >
       <slot />
     </main>
   </UDashboardGroup>
