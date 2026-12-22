@@ -1,5 +1,5 @@
 <script setup lang="ts">
-definePageMeta({ redirect: '/activity' })
+definePageMeta({ redirect: '/mailboxes' })
 </script>
 
 <template>
