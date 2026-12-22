@@ -151,6 +151,136 @@ Total: Rp 150.000. Kode pos: 12190. Hubungi kami di 1500888.
 	})
 }
 
+// The next three tests hold what a person makes of a Message, whatever the rules are.
+// 12190 is always a postcode.
+
+func TestOTPIsTheOneThatAReaderWouldTake(t *testing.T) {
+	t.Parallel()
+	const footer = "\n\nExample Shop\nJl. Contoh Raya No. 1200, Jakarta 12190\n"
+	checkOTPs(t, textEmail, map[string]otpTest{
+		// Security warnings.
+		"warning around the code": {"Hi", "Do not share your OTP 482913 with anyone. This code expires in 3600 seconds." + footer, foundOTP("482913")},
+		"warning around the code, Indonesian": {"Hi", "Jangan bagikan kode OTP 482913 kepada siapapun. Kode berlaku 3600 detik." + footer,
+			foundOTP("482913")},
+		"warning that ends in the code": {"Hi", "Do not share this code with anyone: 482913" + footer, foundOTP("482913")},
+		"warning before the code": {"Hi", "RAHASIA! Jangan berikan kode ini kepada siapa pun, termasuk petugas kami di 1500888.\nKode OTP Anda: 482913" + footer,
+			foundOTP("482913")},
+		"warning after the code": {"Hi", "Enter 482913 to verify your email. Never give this code to anyone, not even to our staff at 1500888." + footer,
+			foundOTP("482913")},
+		"warning after the code, Indonesian": {"Hi", "Masukkan 482913 untuk verifikasi akun Anda. Jangan berikan kode ini kepada siapa pun, " +
+			"termasuk petugas kami di 1500888." + footer, foundOTP("482913")},
+		"unrelated negation": {"Hi", "Don't worry, your new code is 482913." + footer, foundOTP("482913")},
+		"not requested":      {"Hi", "Your code: 482913\n\nIf you did not request this code, contact us at 1500888." + footer, foundOTP("482913")},
+
+		// Validity periods.
+		"seconds":                   {"Hi", "Masukkan 482913 di aplikasi. Kode ini berlaku 1800 detik.", foundOTP("482913")},
+		"minutes":                   {"Hi", "Enter 482913 in the app. The code is valid for 1440 minutes.", foundOTP("482913")},
+		"time without a colon":      {"Hi", "Enter 482913 in the app. The code is valid until 2359.", foundOTP("482913")},
+		"time in Indonesian":        {"Hi", "Kode berlaku sampai pukul 2359 WIB.\n\nMasukkan 482913 di aplikasi.", foundOTP("482913")},
+		"date on a line of its own": {"Hi", "Kode verifikasi Anda berlaku sampai:\n24-12-2026\n\nMasukkan 482913 di aplikasi.", foundOTP("482913")},
+		"period inside brackets":    {"Hi", "Kode OTP (berlaku 3600 detik): 482913" + footer, foundOTP("482913")},
+		"today":                     {"Hi", "Gunakan kode 482913 hari ini." + footer, foundOTP("482913")},
+
+		// Amounts and limits.
+		"limit":             {"Hi", "OTP transaksi: 482913. Verifikasi di aplikasi, batas 5000000." + footer, foundOTP("482913")},
+		"limit in between":  {"Hi", "Kode verifikasi untuk limit transaksi harian 10000000 adalah 571204." + footer, foundOTP("571204")},
+		"limit in English":  {"Hi", "To verify your new daily limit of 5000000, enter 482913 in the app." + footer, foundOTP("482913")},
+		"limit elsewhere":   {"Hi", "Your new limit is 5000000, and it needs verification.\n\nEnter 482913 in the app.", foundOTP("482913")},
+		"amount":            {"Hi", "Gunakan 482913 untuk verifikasi transfer sebesar 2500000 ke rekening 48291377." + footer, foundOTP("482913")},
+		"amount and points": {"Hi", "Verify the use of 5000 points with 482913." + footer, foundOTP("482913")},
+		"payment by card": {"Konfirmasi pembayaran", `Yth. Nasabah,
+
+JANGAN BERIKAN KODE INI KEPADA SIAPA PUN TERMASUK PIHAK BANK.
+Kode OTP untuk transaksi Anda di TOKO CONTOH sebesar Rp1.250.000 dengan kartu berakhiran 4821 adalah 571204.
+Berlaku 5 menit. Info: 1500888.
+`, foundOTP("571204")},
+
+		// Numbers of orders, accounts and the like.
+		"account in between":    {"Hi", "Verification code for your account: 482913" + footer, foundOTP("482913")},
+		"payment in between":    {"Hi", "Kode OTP untuk pembayaran: 482913" + footer, foundOTP("482913")},
+		"phone in between":      {"Hi", "Kode verifikasi nomor telepon: 482913" + footer, foundOTP("482913")},
+		"order in between":      {"Hi", "Your code for order 48291377 is 571204." + footer, foundOTP("571204")},
+		"account number":        {"Hi", "Kode verifikasi akun 48291377 adalah 571204." + footer, foundOTP("571204")},
+		"user ID":               {"Hi", "Kode OTP untuk User ID 48291377: 571204" + footer, foundOTP("571204")},
+		"transaction to verify": {"Hi", "To verify transaction 48291377, enter 571204." + footer, foundOTP("571204")},
+		"order before the code": {"Hi", "Order number: 48291377, verification code: 571204" + footer, foundOTP("571204")},
+		"order after the code":  {"Hi", "Verification code: 571204, order number: 48291377" + footer, foundOTP("571204")},
+		"order number on a line of its own": {"Hi", "Masukkan 482913 untuk verifikasi pesanan Anda.\n\nNo. pesanan\n48291377" + footer,
+			foundOTP("482913")},
+		"hidden phone number":      {"Hi", "Kode OTP untuk 0812****3456: 482913" + footer, foundOTP("482913")},
+		"customer in the greeting": {"Hi", "Dear customer 48291377,\n\nYour one-time password is 571204." + footer, foundOTP("571204")},
+
+		// "OTP transaksi", "kode referensi" and older codes.
+		"OTP transaksi":              {"Hi", "OTP transaksi 482913, berlaku 5 menit.", foundOTP("482913")},
+		"OTP transaksi and a number": {"Hi", "OTP transaksi 48291377:\n\n571204" + footer, foundOTP("571204")},
+		"kode referensi":             {"Hi", "Kode referensi: 48291377\nKode OTP: 571204" + footer, foundOTP("571204")},
+		"kode referensi alone":       {"Hi", "Kode referensi Anda adalah 48291377. Masukkan 571204 untuk melanjutkan.", foundOTP("571204")},
+		"OTP reference":              {"Hi", "OTP reference: 48291377\nOTP: 571204" + footer, foundOTP("571204")},
+		"reference in brackets":      {"Hi", "Kode OTP 571204 (ref 48291377)" + footer, foundOTP("571204")},
+		"previous code":              {"Hi", "Your previous code 571204 no longer works. Enter 482913 to continue.", foundOTP("482913")},
+		"previous code, Indonesian":  {"Hi", "Masukkan 482913. Kode lama Anda 571204 sudah hangus.", foundOTP("482913")},
+
+		// Several numbers in one sentence.
+		"everything at once": {"Hi", "Gunakan kode 571204 untuk pesanan 48291377 senilai 1250000 sebelum pukul 1430." + footer, foundOTP("571204")},
+
+		// The code in the subject, or below it.
+		"subject":              {"Kode verifikasi: 482913", "Kode berlaku 3600 detik. Jangan bagikan kode ini, hubungi 1500888." + footer, foundOTP("482913")},
+		"subject in English":   {"482913 is your Example code", "It expires in 3600 seconds. Never share the code with anyone." + footer, foundOTP("482913")},
+		"below the subject":    {"Your code for order 48291377", "571204\n\nIt works only once." + footer, foundOTP("571204")},
+		"on a line of its own": {"Hi", "Kode verifikasi akun Anda:\n\n482913\n\nBerlaku 3600 detik. Jangan bagikan kode ini." + footer, foundOTP("482913")},
+	})
+}
+
+func TestDoubtfulOTPIsAmbiguous(t *testing.T) {
+	t.Parallel()
+	checkOTPs(t, textEmail, map[string]otpTest{
+		// Not even a reader can tell.
+		"two in one sentence": {"Hi", "Masukkan 482913 atau 571204 untuk verifikasi.", ambiguousOTP("482913", "571204")},
+		"code for a transaction, or its number": {"Hi", "Kode OTP untuk transaksi 482913 berlaku 5 menit.\n\nJakarta 12190",
+			ambiguousOTP("482913", "12190")},
+
+		// A reader can tell, but what gives it away isn't something that the rules know.
+		"warning with more to it": {"Hi", "Do not share this code with anyone, not even with our staff: 482913.\n\nJakarta 12190",
+			ambiguousOTP("482913", "12190")},
+		"warning, and a number near the word": {"Hi", "A login from branch 5712 needs a verification code. Never share the code, not even with us: 482913.",
+			ambiguousOTP("5712", "482913")},
+		"OTP transaksi above a postcode": {"Hi", "OTP transaksi 482913, berlaku 5 menit.\n\nJakarta 12190", ambiguousOTP("482913", "12190")},
+		"no code word near it":           {"Hi", "Kode untuk pesanan 48291377 sudah dibuat.\n\nMasukkan 571204 di aplikasi.", ambiguousOTP("48291377", "571204")},
+		"code word only in the subject": {"Kode verifikasi Anda", "Halo Budi,\n\nMasukkan angka ini:\n\n482913\n\nJakarta 12190",
+			ambiguousOTP("482913", "12190")},
+		"other number near the word": {"Hi", "Verification required for payment 48291377. Enter 571204 to approve.",
+			ambiguousOTP("48291377", "571204")},
+		"other kind of code":           {"Hi", "Kode toko: 5712\n\nMasukkan 482913 untuk melanjutkan.", ambiguousOTP("5712", "482913")},
+		"other kind of code, directly": {"Hi", "Your store code is 5712. Enter 482913 to continue.", ambiguousOTP("5712", "482913")},
+		"transaction after a colon": {"Hi", "Verifikasi transaksi: 48291377\n\nGunakan 571204 untuk menyetujui.",
+			ambiguousOTP("48291377", "571204")},
+		"address near the word": {"Hi", "Example Shop, Jakarta 12190, asks you to verify your email.\n\n482913\n\nIt expires soon.",
+			ambiguousOTP("12190", "482913")},
+		"account number after a colon": {"Hi", "Verification code requested for account: 48291377\n\n571204", ambiguousOTP("48291377", "571204")},
+		"code that stopped working":    {"Hi", "Kode 571204 sudah tidak berlaku. Kode baru Anda 482913.", ambiguousOTP("571204", "482913")},
+	})
+}
+
+func TestMessageWithoutAReadableOTPHasNone(t *testing.T) {
+	t.Parallel()
+	const footer = "\n\nExample Shop, Jakarta 12190\n"
+	checkOTPs(t, textEmail, map[string]otpTest{
+		"order number":              {"Hi", "Your code for order 48291377 is ready in the app.", noOTP},
+		"phone number":              {"Password changed", "We never ask for your password. Contact our staff at 1500888.", noOTP},
+		"phone number in a warning": {"Password changed", "Never tell anyone your password, not even our staff at 1500888.", noOTP},
+		"reference code":            {"Hi", "Your reference code is 48291377.", noOTP},
+		"limit":                     {"Hi", "Limit transaksi harian Anda: 5000000. Verifikasi di aplikasi.", noOTP},
+
+		// The code has a form that needs a pattern. The postcode must not take its place.
+		"letters and digits":                 {"Hi", "Your code is K7QX2M." + footer, noOTP},
+		"letters and digits, on its own":     {"Hi", "Kode verifikasi Anda:\n\nK7QX2M" + footer, noOTP},
+		"prefix":                             {"Hi", "G-482913 is your Example verification code." + footer, noOTP},
+		"in two groups":                      {"Hi", "Kode Anda: 482 913" + footer, noOTP},
+		"in two groups, on its own":          {"Hi", "Your code is below.\n\n  482-913" + footer, noOTP},
+		"in two groups, next to other words": {"Hi", "Kode OTP untuk akun Anda adalah 482 913, berlaku 5 menit di perangkat 5712." + footer, noOTP},
+	})
+}
+
 func TestNumbersThatAreNotAnOTP(t *testing.T) {
 	t.Parallel()
 	// Each has a code word next to the number, so that only the number itself decides.
@@ -174,7 +304,7 @@ func TestNumbersThatCanBeAnOTP(t *testing.T) {
 	tests := map[string]otpTest{}
 	for _, number := range []string{
 		"482913", "482913.", "482913, valid for 10 minutes", "482913!", "(482913)", "[482913]", "<482913>", `"482913."`, "“482913”", "'482913'",
-		"*482913*", "**482913**", "_482913_", "482913—keep it", "482913 (10 minutes)", "\u200b482913\u200b", "482\u200b913", "\u00a0482913\u00a0",
+		"*482913*", "**482913**", "482913**", "_482913_", "482913—keep it", "482913 (10 minutes)", "\u200b482913\u200b", "482\u200b913", "\u00a0482913\u00a0",
 	} {
 		tests[number] = otpTest{"Example", "Code:" + number + "\n", foundOTP("482913")}
 	}
@@ -256,8 +386,14 @@ func TestOTPInHTMLOnlyEmails(t *testing.T) {
 			"<tr><td><p>5712</p></td><td><p>482913</p></td></tr></table>", ambiguousOTP("5712", "482913")},
 		"one digit in each cell": {"Hi", "Code: <table><tr><td>4</td><td>8</td><td>2</td><td>9</td></tr></table>", noOTP},
 		"digits in two blocks":   {"Hi", "Code: <div>48</div><div>29</div>", noOTP},
-		"line break":             {"Hi", "Your code:<br>482913<br/>" + footer, foundOTP("482913")},
-		"entities":               {"Hi", "Your code: &#52;&#x38;2913&period;" + footer, foundOTP("482913")},
+		"thing in between": {"Hi", "<table><tr><td>Kode verifikasi akun</td><td>482913</td></tr>" +
+			"<tr><td>Batas transaksi</td><td>5000000</td></tr></table>" + footer, foundOTP("482913")},
+		"order in the same row": {"Hi", "<table><tr><td>Order</td><td>48291377</td><td>OTP</td><td>571204</td></tr></table>" + footer, foundOTP("571204")},
+		"order at the end of the row": {"Hi", "<table><tr><td>OTP</td><td>571204</td><td>Order</td><td>48291377</td></tr></table>" + footer,
+			foundOTP("571204")},
+		"one digit in each cell, and a postcode": {"Hi", "<table><tr><td>Kode</td><td>4</td><td>8</td><td>2</td><td>9</td></tr></table>" + footer, noOTP},
+		"line break":                             {"Hi", "Your code:<br>482913<br/>" + footer, foundOTP("482913")},
+		"entities":                               {"Hi", "Your code: &#52;&#x38;2913&period;" + footer, foundOTP("482913")},
 	})
 }
 

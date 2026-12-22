@@ -103,15 +103,27 @@ Polling doesn't use a Message up: the same Poll returns it again, and so does an
 
 The service looks in the subject and the plain text, or in the text of the HTML when there is no plain text.
 
-By default an OTP is a number of 4 to 8 digits that stands on its own. Digits in longer numbers, words, URLs, email addresses, phone numbers, prices, dates and times don't count. The rules then prefer numbers near a code word:
+By default an OTP is a number of 4 to 8 digits that stands on its own. These never count:
 
-- **Code words** are code, OTP, passcode, PIN, token, password, verification and verify, and in Indonesian kode, sandi, verifikasi and memverifikasi.
-- **Near** means in the same sentence, as in "Your code is 482913". It also means on a line of its own right below the text with the code word.
-- What follows a "not" or "never" ("jangan", "tidak") in a sentence is not near.
-- A number that belongs to another word, as in "order 48291377", "kode pos 12190" or "card ending in 4821", is not near either. Without a code word in its sentence, it doesn't count at all.
-- A number from 1900 to 2099 is taken for a year, unless it is near a code word.
+- digits in longer numbers, words, URLs, email addresses, phone numbers, prices, dates and times
+- quantities, limits and times, as in "3600 seconds", "limit 5000000" and "until 2359"
+- numbers that the words before them give another meaning, as in "call 1500888", "kode pos 12190", "ref 48291377" and "previous code 571204"
+- a number from 1900 to 2099, which is taken for a year, unless a code word is near it
 
-The only number near a code word is the OTP. When there is none near one, the only number in the Message is. When several different numbers are equally likely, the status is `ambiguous`, and the Message and its links are still returned. The same code written twice is one code.
+What decides then is the place of a number in relation to a **code word**: code, OTP, passcode, PIN, token, password, verification and verify, and in Indonesian kode, sandi, verifikasi and memverifikasi. The strongest place comes first:
+
+1. **Next to a code word**: "Your code is 482913", "482913 adalah kode Anda", "Kode OTP untuk login: 482913", "Enter 482913 to verify your email". A number on a line of its own is here too, when it is right below a text with a code word that has no number yet.
+2. **In the same sentence** as a code word: "A login from Jakarta 12190 needs a code". "Kode toko: 5712" is here too, because it can be another kind of code. The cells in a row of an HTML table are one sentence.
+3. **Anywhere else.** Two kinds of numbers in a sentence with a code word are here too. One comes after a "not" or "never" ("jangan", "tidak"), as in "Never share this code with 5712". The other is the one in "OTP transaksi 482913", because it can be the number of the transaction.
+
+A number in the strongest place is the OTP when it is the only one there. When there are several in places 1 and 2 together, or several in place 3 and none higher up, the status is `ambiguous`. The Message and its links are still returned. The same code written twice is one code.
+
+A wrong OTP does more harm than none, so four things keep a number from being chosen:
+
+- **Another number that the reader is asked for**, as in "Enter 482913". The status is `ambiguous`, whatever the place of the first one is.
+- **A number on a line of its own, or one of the two kinds under 3.** The status is `ambiguous` when the first one is only in place 2.
+- **A number that belongs to something else**, as in "Your code for order 48291377". It is never the OTP itself, but a number in place 3 is `ambiguous` with it, because either can be meant. In a sentence without a code word, "order 48291377" doesn't count. After a colon the number is in place 2: "Verification code for your account: 482913".
+- **A code in another form** next to a code word, as in "Your code is K7QX2M" or "482 913". The status is `none`, unless there is a number in place 1.
 
 ### When you need `otpPattern`
 
@@ -120,9 +132,9 @@ Send a pattern when the OTP:
 - has letters, as in "K7QX2M", or fewer than 4 or more than 8 digits
 - is attached to something else, as in "G-482913" or "482913.Do not share"
 - has spaces or a dash inside, as in "482 913", or each digit in its own table cell
-- comes out as `ambiguous`
+- comes out as `ambiguous`, or as `none` although the Message has one
 
-Also ignore `otp` in a Message that has only a link: a lone number in it, such as a postcode, is returned as the OTP.
+Ignore `otp` in a Message that has only a link: a lone number in it, such as a postcode, is returned as the OTP. The same can happen when the OTP has only letters, or small letters, as in "k7qx2m".
 
 The pattern replaces the default rules. It is a regular expression in [Go's syntax](https://pkg.go.dev/regexp/syntax), which has no lookahead or lookbehind. The first capture group is the OTP, or the whole match when there is no group. In JSON, write each backslash twice:
 
