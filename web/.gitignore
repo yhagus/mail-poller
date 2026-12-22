@@ -1,0 +1,12 @@
+node_modules/
+.nuxt/
+.output/
+.data/
+/dist
+.env
+.env.*
+
+# Browser tests
+/.e2e/
+/playwright-report/
+/test-results/
