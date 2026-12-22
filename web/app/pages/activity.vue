@@ -59,15 +59,12 @@ function pageLocation(shownFilters: ActivityFilters, shownCursor = ''): PageLoca
         </template>
       </ActivityFilterForm>
 
-      <UAlert
+      <LoadFailure
         v-if="loadError.general"
-        role="alert"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-circle-alert"
         title="The Activity log couldn't be loaded"
         :description="loadError.general"
-        :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: () => refresh() }]"
+        :is-retrying="isLoading"
+        @retry="refresh()"
       />
 
       <template v-if="!error">

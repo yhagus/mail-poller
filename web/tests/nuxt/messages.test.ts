@@ -356,8 +356,9 @@ describe('checking for new Messages', () => {
 
 describe('when a Mailbox can\'t be read', () => {
   it('explains a rejected login and leads to the Mailboxes page, where it can be fixed', async () => {
-    answerFolders.mockImplementation(() => refuse(502, 'mailbox_login_rejected', { reason: 'login' }))
-    answerMessages.mockImplementation(() => refuse(502, 'mailbox_login_rejected', { reason: 'login' }))
+    const rejectLogin = () => refuse(502, 'mailbox_login_rejected', { reason: 'login' })
+    answerFolders.mockImplementation(rejectLogin)
+    answerMessages.mockImplementation(rejectLogin)
     await renderSuspended(App, { route: '/mailboxes/orders' })
 
     const failure = await within(screen.getByRole('region', { name: 'Messages' })).findByRole('alert')
@@ -366,17 +367,21 @@ describe('when a Mailbox can\'t be read', () => {
     expect(failure).toHaveTextContent('Check the username and password.')
     expect(within(failure).getByRole('link', { name: 'Go to Mailboxes' })).toHaveAttribute('href', '/mailboxes')
     // The service doesn't sign in again by itself after a rejected login.
-    expect(within(failure).queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(await screen.findByText('The folders couldn\'t be loaded.')).toBeVisible()
+    expect(screen.getAllByText(/rejected the login/)).toHaveLength(1)
   })
 
   it('says that there is no such Mailbox', async () => {
+    answerFolders.mockImplementation(() => refuse(404, 'mailbox_not_found'))
     answerMessages.mockImplementation(() => refuse(404, 'mailbox_not_found'))
     await renderSuspended(App, { route: '/mailboxes/orders' })
 
-    const failure = await within(screen.getByRole('region', { name: 'Messages' })).findByRole('alert')
+    const failure = await screen.findByRole('alert')
 
     expect(failure).toHaveTextContent('There is no Mailbox called "orders"')
     expect(within(failure).getByRole('link', { name: 'Go to Mailboxes' })).toBeVisible()
+    expect(await screen.findByText('The folders couldn\'t be loaded.')).toBeVisible()
   })
 
   it('shows the Messages also when only the folders couldn\'t be loaded, and can try again', async () => {

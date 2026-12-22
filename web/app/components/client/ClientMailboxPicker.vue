@@ -41,14 +41,11 @@ const isNothingRegistered = computed(() => status.value === 'success' && names.v
       class="w-full"
     />
   </UFormField>
-  <UAlert
+  <LoadFailure
     v-if="loadError"
-    role="alert"
-    color="error"
-    variant="subtle"
-    icon="i-lucide-circle-alert"
     title="The Mailboxes couldn't be loaded"
     :description="readApiError(loadError).message"
-    :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: () => refresh() }]"
+    :is-retrying="status === 'pending'"
+    @retry="refresh()"
   />
 </template>

@@ -56,15 +56,12 @@ async function removeMailbox() {
     </template>
 
     <template #body>
-      <UAlert
+      <LoadFailure
         v-if="error"
-        role="alert"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-circle-alert"
         title="The Mailboxes couldn't be loaded"
         :description="readApiError(error).message"
-        :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: () => refresh() }]"
+        :is-retrying="isLoading"
+        @retry="refresh()"
       />
       <UEmpty
         v-else-if="isEmpty"

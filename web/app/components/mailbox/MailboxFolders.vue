@@ -9,6 +9,13 @@ const url = folderListUrl(props.mailboxName)
 const { data: list, status, error, refresh } = useApiFetch<FolderList>(url, { key: url })
 const folders = computed(() => list.value?.folders.map(({ name }) => ({ name, label: revealDirectionMarks(name) })) ?? [])
 
+// Trying again doesn't help with these. The list of Messages is next to the folders and fails
+// for the same reason, so it says what to do.
+const wholeMailboxFailures = ['mailbox_login_rejected', 'mailbox_password_unreadable', 'mailbox_not_found']
+const isWholeMailboxUnreadable = computed(() =>
+  Boolean(error.value) && wholeMailboxFailures.includes(readApiError(error.value).code),
+)
+
 function openFolder(name: string) {
   return navigateTo(mailboxLocation(props.mailboxName, { folder: name }))
 }
@@ -16,20 +23,18 @@ function openFolder(name: string) {
 
 <template>
   <div>
-    <UAlert
-      v-if="error"
-      role="alert"
-      color="error"
-      variant="subtle"
+    <p
+      v-if="isWholeMailboxUnreadable"
+      class="text-sm text-muted"
+    >
+      The folders couldn't be loaded.
+    </p>
+    <LoadFailure
+      v-else-if="error"
       title="The folders couldn't be loaded"
       :description="readApiError(error).message"
-      :actions="[{
-        label: 'Try again',
-        color: 'neutral',
-        variant: 'outline',
-        loading: status === 'pending',
-        onClick: () => refresh(),
-      }]"
+      :is-retrying="status === 'pending'"
+      @retry="refresh()"
     />
     <LoadingNote v-else-if="!list">
       Loading folders
