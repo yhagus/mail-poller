@@ -71,14 +71,18 @@ func Start(ctx context.Context, cfg config.Config, opts Options) (*Service, erro
 	if err != nil {
 		return nil, errors.Join(err, dataStore.Close())
 	}
+	fail := func(err error) (*Service, error) {
+		mailboxes.Close(ctx)
+		return nil, errors.Join(err, dataStore.Close())
+	}
 	poller, err := polling.New(mailboxes, cfg.EncryptionKey, opts.Now, opts.After)
 	if err != nil {
-		return nil, errors.Join(err, dataStore.Close())
+		return fail(err)
 	}
 	var listen net.ListenConfig
 	listener, err := listen.Listen(ctx, "tcp", cfg.ListenAddr)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("start listening: %w", err), dataStore.Close())
+		return fail(fmt.Errorf("start listening: %w", err))
 	}
 
 	reader := reading.New(mailboxes, opts.After)
