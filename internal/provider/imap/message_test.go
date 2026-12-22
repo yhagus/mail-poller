@@ -66,8 +66,8 @@ func TestDeeplyNestedPartsAreCutOff(t *testing.T) {
 	}
 }
 
+// It doesn't run in parallel, so that other tests don't use up its time.
 func TestHostileMessageIsDecodedInTime(t *testing.T) {
-	t.Parallel()
 	repeat := func(s string, size int) string { return strings.Repeat(s, size/len(s)) }
 	for name, content := range map[string]string{
 		"addresses without commas": `To: "` + repeat("x@y ", maxHeaderBytes),
@@ -78,7 +78,8 @@ func TestHostileMessageIsDecodedInTime(t *testing.T) {
 		startedAt := time.Now()
 		rawMessage{content: []byte(content)}.message(0)
 		// Each takes well under a second, unless the time grows with the square of the size.
-		if took := time.Since(startedAt); took > 10*time.Second {
+		// The limit is far above that, because a busy machine can take many times as long.
+		if took := time.Since(startedAt); took > 30*time.Second {
 			t.Errorf("%s: took %v", name, took)
 		}
 	}

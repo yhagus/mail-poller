@@ -1041,7 +1041,7 @@ func TestOnlyTheStartOfAHugeMessageIsRead(t *testing.T) {
 	t.Parallel()
 	f := startPolling(t)
 	const line = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcd\n"
-	attachment := strings.Repeat(line, 12<<20/len(line))
+	attachment := strings.Repeat(line, 7<<20/len(line)) // The service reads 5 MiB.
 	f.mail.OnFetch(func(_ imap.NumSet, options *imap.FetchOptions) {
 		if section := options.BodySection[0]; section.Specifier == imap.PartSpecifierNone && section.Partial == nil {
 			t.Error("the service asked for the whole Message, want only the part it uses")

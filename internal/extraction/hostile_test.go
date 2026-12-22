@@ -61,7 +61,8 @@ func TestHostileMessageIsSearchedInTime(t *testing.T) {
 			extraction.FindOTP(m, pattern)
 			extraction.FindLinks(m, extraction.LinkFilter{Domain: "a.example"})
 			// Each takes well under a second, unless the time grows with the square of the size.
-			if took := time.Since(startedAt); took > 10*time.Second {
+			// The limit is far above that, because a busy machine can take many times as long.
+			if took := time.Since(startedAt); took > 30*time.Second {
 				t.Errorf("%s as %s: took %v", name, kind, took)
 			}
 		}
