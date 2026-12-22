@@ -15,6 +15,7 @@ import (
 
 	"github.com/yhagus/mail-poller/internal/config"
 	"github.com/yhagus/mail-poller/internal/mailbox"
+	"github.com/yhagus/mail-poller/internal/polling"
 	"github.com/yhagus/mail-poller/internal/ratelimit"
 	"github.com/yhagus/mail-poller/internal/store"
 )
@@ -24,6 +25,7 @@ type API struct {
 	mux            *http.ServeMux
 	store          *store.Store
 	mailboxes      *mailbox.Registry
+	poller         *polling.Poller
 	logger         *slog.Logger
 	now            func() time.Time
 	adminPassword  config.Secret
@@ -34,13 +36,14 @@ type API struct {
 	clientLimiter *ratelimit.Limiter
 }
 
-// New returns the API on top of dataStore and mailboxes, which must share that store.
-// now is the clock behind every expiry.
-func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry, logger *slog.Logger, now func() time.Time) *API {
+// New returns the API on top of dataStore, mailboxes and poller, which must share that
+// store. now is the clock behind every expiry.
+func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry, poller *polling.Poller, logger *slog.Logger, now func() time.Time) *API {
 	a := &API{
 		mux:            http.NewServeMux(),
 		store:          dataStore,
 		mailboxes:      mailboxes,
+		poller:         poller,
 		logger:         logger,
 		now:            now,
 		adminPassword:  slices.Clone(cfg.AdminPassword),
@@ -83,6 +86,10 @@ func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry,
 		http.MethodPost: a.adminClientAction("client_revoke", a.revokeClient),
 	})
 	a.route("/api/v1/mailboxes", methods{http.MethodGet: a.clientAction("mailbox_list", a.listClientMailboxes)})
+	a.route("/api/v1/mailboxes/{name}/bookmarks", methods{
+		http.MethodPost: a.clientMailboxAction("bookmark_create", a.takeBookmark),
+	})
+	a.route("/api/v1/mailboxes/{name}/poll", methods{http.MethodPost: a.clientMailboxAction("poll", a.poll)})
 	a.mux.Handle("/", a.handle(notFound))
 	return a
 }

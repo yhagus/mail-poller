@@ -32,6 +32,15 @@ func readJSON(w http.ResponseWriter, r *http.Request, target any) error {
 	return nil
 }
 
+// readOptionalJSON is readJSON for an endpoint that works without a body. Without one it
+// leaves target as it is.
+func readOptionalJSON(w http.ResponseWriter, r *http.Request, target any) error {
+	if r.ContentLength == 0 {
+		return nil
+	}
+	return readJSON(w, r, target)
+}
+
 // invalidBody explains a decoding error without quoting the body's values.
 func invalidBody(err error) *apiError {
 	if tooLarge, ok := errors.AsType[*http.MaxBytesError](err); ok {

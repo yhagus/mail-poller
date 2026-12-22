@@ -166,6 +166,8 @@ func mailboxError(err error) error {
 		return errMailServerUnreachable
 	case errors.Is(err, provider.ErrCertificate):
 		return errMailServerCertificate
+	case errors.Is(err, provider.ErrFolderNotFound):
+		return errFolderNotFound
 	case errors.Is(err, mailbox.ErrPasswordUnreadable):
 		return errPasswordUnreadable
 	}

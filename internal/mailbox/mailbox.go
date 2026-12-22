@@ -24,6 +24,12 @@ type Registry struct {
 	passwords passwordCipher
 	now       func() time.Time
 
+	// logins counts those that run, also the ones whose callers have left. They end when
+	// running does.
+	logins       sync.WaitGroup
+	running      context.Context
+	cutOffLogins context.CancelFunc
+
 	mu sync.Mutex
 	// turns has an entry for every Mailbox that has had to log in alone since startup.
 	// They are few and small, so those of deleted Mailboxes stay.
@@ -32,17 +38,21 @@ type Registry struct {
 
 // NewRegistry returns a registry that keeps its Mailboxes in dataStore, reaches them
 // through imap, and encrypts their passwords with encryptionKey, which must be 32 bytes.
+// The caller must Close it before dataStore.
 func NewRegistry(dataStore *store.Store, imap provider.Provider, encryptionKey config.Secret, now func() time.Time) (*Registry, error) {
 	passwords, err := newPasswordCipher(encryptionKey)
 	if err != nil {
 		return nil, err
 	}
+	running, cutOffLogins := context.WithCancel(context.Background())
 	return &Registry{
-		store:     dataStore,
-		provider:  imap,
-		passwords: passwords,
-		now:       now,
-		turns:     make(map[string]*turn),
+		store:        dataStore,
+		provider:     imap,
+		passwords:    passwords,
+		now:          now,
+		running:      running,
+		cutOffLogins: cutOffLogins,
+		turns:        make(map[string]*turn),
 	}, nil
 }
 
@@ -122,7 +132,11 @@ func setIfGiven[T any](target, value *T) {
 // TestSettings signs in with settings that aren't saved, and returns an error of
 // package provider when that fails.
 func (r *Registry) TestSettings(ctx context.Context, settings provider.Settings) error {
-	session, err := r.provider.Connect(ctx, settings)
+	connection, err := r.provider.Connect(ctx, settings)
+	if err != nil {
+		return err
+	}
+	session, err := connection.Login(ctx)
 	if err != nil {
 		return err
 	}
