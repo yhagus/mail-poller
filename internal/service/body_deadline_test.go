@@ -41,11 +41,22 @@ func sendRequest(t *testing.T, rest string, handler http.HandlerFunc) {
 	caller, accepted := net.Pipe()
 	listener := &singleConnListener{conns: make(chan net.Conn, 1)}
 	listener.conns <- accepted
-	server := &http.Server{Handler: limitBodyTime(handler)}
+	closed := make(chan struct{})
+	server := &http.Server{
+		Handler: limitBodyTime(handler),
+		ConnState: func(_ net.Conn, state http.ConnState) {
+			if state == http.StateClosed {
+				close(closed)
+			}
+		},
+	}
 	go server.Serve(listener)
 	t.Cleanup(func() {
 		_ = caller.Close()
 		_ = server.Close()
+		// The server can pause before it closes a connection whose body wasn't read to the
+		// end. synctest wants every goroutine to have ended by the end of the test.
+		<-closed
 	})
 	go io.Copy(io.Discard, caller) // Ends when caller is closed.
 
