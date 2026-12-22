@@ -3,7 +3,7 @@ import type { AlertProps } from '@nuxt/ui'
 
 /** Says why Messages couldn't be read, and offers the way on that fits the cause. */
 const props = defineProps<{
-  mailbox: string
+  mailboxName: string
   /** What to say when the cause is none of the known ones, such as "The Message couldn't be loaded". */
   title: string
   /** What `useApiFetch` gave. */
@@ -26,7 +26,7 @@ const failure = computed<Failure>(() => {
   const retry = { ...neutralButton, label: 'Try again', loading: props.isRetrying, onClick: () => emit('retry') }
   const startOver = { ...neutralButton, label: 'Show the newest Messages', onClick: () => emit('startOver') }
   const goToMailboxes = { ...neutralButton, label: 'Go to Mailboxes', to: '/mailboxes' }
-  const goToInbox = { ...neutralButton, label: 'Show the Inbox', to: mailboxLocation(props.mailbox) }
+  const goToInbox = { ...neutralButton, label: 'Show the Inbox', to: mailboxLocation(props.mailboxName) }
 
   switch (error.code) {
     case 'mailbox_unreachable': {
@@ -47,7 +47,7 @@ const failure = computed<Failure>(() => {
     }
     case 'mailbox_not_found':
       return {
-        title: `There is no Mailbox called "${props.mailbox}"`,
+        title: `There is no Mailbox called "${props.mailboxName}"`,
         description: 'It may have been renamed or removed.',
         actions: [goToMailboxes],
       }

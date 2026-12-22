@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /** The open Message. Give it another `key` for another Message. */
 const props = defineProps<{
-  mailbox: string
+  mailboxName: string
   view: MailboxView
 }>()
 
 const emit = defineEmits<{ startOver: [] }>()
 
-const url = messageUrl(props.mailbox, props.view)
+const url = messageUrl(props.mailboxName, props.view)
 const { data: opened, status, error, refresh } = useApiFetch<OpenedMessage>(url, { key: url })
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -16,7 +16,7 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 <template>
   <MailboxReadFailure
     v-if="error"
-    :mailbox="mailbox"
+    :mailbox-name="mailboxName"
     title="The Message couldn't be loaded"
     :error="error"
     :is-retrying="status === 'pending'"

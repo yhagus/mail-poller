@@ -18,7 +18,7 @@ const loadError = computed(() =>
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 
-function pageLocation(shownFilters: ActivityFilters, shownCursor = '') {
+function pageLocation(shownFilters: ActivityFilters, shownCursor = ''): PageLocation {
   return { path: route.path, query: withoutEmpty({ ...shownFilters, cursor: shownCursor }) }
 }
 </script>

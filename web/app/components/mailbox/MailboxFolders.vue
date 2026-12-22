@@ -1,16 +1,16 @@
 <script setup lang="ts">
 const props = defineProps<{
-  mailbox: string
+  mailboxName: string
   /** The name of the folder whose Messages are shown. */
   selected: string
 }>()
 
-const url = folderListUrl(props.mailbox)
+const url = folderListUrl(props.mailboxName)
 const { data: list, status, error, refresh } = useApiFetch<FolderList>(url, { key: url })
 const folders = computed(() => list.value?.folders.map(({ name }) => ({ name, label: revealDirectionMarks(name) })) ?? [])
 
 function openFolder(name: string) {
-  return navigateTo(mailboxLocation(props.mailbox, { folder: name }))
+  return navigateTo(mailboxLocation(props.mailboxName, { folder: name }))
 }
 </script>
 
@@ -57,7 +57,7 @@ function openFolder(name: string) {
           >
             <ULink
               raw
-              :to="mailboxLocation(mailbox, { folder: name })"
+              :to="mailboxLocation(mailboxName, { folder: name })"
               :aria-current="name === selected ? 'page' : undefined"
               class="block rounded-md px-2.5 py-1.5 text-sm wrap-anywhere"
               :class="name === selected ? 'bg-elevated font-medium text-highlighted' : 'text-muted hover:bg-elevated/50'"

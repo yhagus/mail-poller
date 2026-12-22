@@ -1,18 +1,18 @@
 <script setup lang="ts">
 const route = useRoute()
-const mailbox = String(route.params.name)
+const mailboxName = String(route.params.name)
 
-useHead({ title: mailbox })
+useHead({ title: mailboxName })
 
 // The address holds what the page shows, so a reload or the back button works.
 const view = computed(() => readMailboxView(route.query))
 
-/** Loads the folder's newest Messages, with the Message `openMessage` open, or none. */
-async function showNewest(openMessage: string) {
+/** Loads the folder's newest Messages, with the Message `openMessageId` open, or none. */
+async function showNewest(openMessageId: string) {
   const isShowingNewest = view.value.cursor === ''
-  await navigateTo(mailboxLocation(mailbox, { folder: view.value.folder, message: openMessage }))
+  await navigateTo(mailboxLocation(mailboxName, { folder: view.value.folder, messageId: openMessageId }))
   // Otherwise the new address already loads another page of the list.
-  if (isShowingNewest) await refreshNuxtData(messagePageUrl(mailbox, view.value))
+  if (isShowingNewest) await refreshNuxtData(messagePageUrl(mailboxName, view.value))
 }
 
 const isRefreshing = ref(false)
@@ -21,8 +21,8 @@ async function handleRefresh() {
   isRefreshing.value = true
   try {
     await Promise.all([
-      showNewest(view.value.message),
-      refreshNuxtData(folderListUrl(mailbox)),
+      showNewest(view.value.messageId),
+      refreshNuxtData(folderListUrl(mailboxName)),
     ])
   }
   finally {
@@ -37,7 +37,7 @@ async function handleRefresh() {
     :ui="{ body: 'gap-0 overflow-hidden p-0 sm:gap-0 sm:p-0 xl:flex-row' }"
   >
     <template #header>
-      <UDashboardNavbar :title="mailbox">
+      <UDashboardNavbar :title="mailboxName">
         <template #leading>
           <UButton
             to="/mailboxes"
@@ -66,20 +66,20 @@ async function handleRefresh() {
       <!-- Folders, list and Message are side by side on a wide screen. Without room for the
            folders they become a menu, and a phone shows either the list or the open Message. -->
       <MailboxFolders
-        :mailbox="mailbox"
+        :mailbox-name="mailboxName"
         :selected="view.folder"
         class="shrink-0 border-b border-default px-4 py-3 xl:w-60 xl:overflow-y-auto xl:border-e xl:border-b-0 xl:px-3"
-        :class="{ 'max-lg:hidden': view.message }"
+        :class="{ 'max-lg:hidden': view.messageId }"
       />
       <div class="flex min-h-0 min-w-0 flex-1">
         <section
           aria-label="Messages"
           class="overflow-y-auto border-default max-lg:min-w-0 max-lg:flex-1 lg:w-80 lg:shrink-0 lg:border-e 2xl:w-96"
-          :class="{ 'max-lg:hidden': view.message }"
+          :class="{ 'max-lg:hidden': view.messageId }"
         >
           <MessageList
-            :key="messagePageUrl(mailbox, view)"
-            :mailbox="mailbox"
+            :key="messagePageUrl(mailboxName, view)"
+            :mailbox-name="mailboxName"
             :view="view"
             @start-over="showNewest('')"
           />
@@ -87,11 +87,11 @@ async function handleRefresh() {
         <section
           aria-label="Open Message"
           class="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6"
-          :class="{ 'max-lg:hidden': !view.message }"
+          :class="{ 'max-lg:hidden': !view.messageId }"
         >
-          <template v-if="view.message">
+          <template v-if="view.messageId">
             <UButton
-              :to="mailboxLocation(mailbox, { ...view, message: '' })"
+              :to="mailboxLocation(mailboxName, { ...view, messageId: '' })"
               color="neutral"
               variant="ghost"
               icon="i-lucide-arrow-left"
@@ -100,8 +100,8 @@ async function handleRefresh() {
               Back to the list
             </UButton>
             <MessageView
-              :key="messageUrl(mailbox, view)"
-              :mailbox="mailbox"
+              :key="messageUrl(mailboxName, view)"
+              :mailbox-name="mailboxName"
               :view="view"
               @start-over="showNewest('')"
             />

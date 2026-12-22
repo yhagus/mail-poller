@@ -1,12 +1,10 @@
-import type { RouteLocationRaw } from 'vue-router'
-
 export const signInPath = '/sign-in'
 
 const startPage = '/'
 
 /** The sign-in page, which returns to `openPage` afterwards. */
-export function signInLocation(openPage: string) {
-  return { path: signInPath, query: { return: openPage } } satisfies RouteLocationRaw
+export function signInLocation(openPage: string): PageLocation {
+  return { path: signInPath, query: { return: openPage } }
 }
 
 /**
