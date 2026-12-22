@@ -39,6 +39,10 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open data file %s: %v", path, err)
 	}
+	// SQLite allows one writer at a time. Sharing one connection makes callers queue
+	// in order, where separate ones would retry until the busy timeout and then fail.
+	// While a transaction is open, use only that transaction: s.db would wait for it.
+	db.SetMaxOpenConns(1)
 	s := &Store{db: db}
 	if err := migrate(ctx, db); err != nil {
 		return nil, errors.Join(fmt.Errorf("migrate data file %s: %v", path, err), s.Close())
