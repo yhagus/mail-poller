@@ -1,4 +1,5 @@
 import { test as base, expect } from '@playwright/test'
+import { type ImapServer, startImapServer } from './imap-server'
 import { type Service, type ServiceSettings, startService } from './service'
 
 type Fixtures = {
@@ -45,6 +46,19 @@ export const test = base.extend<Fixtures>({
     await use(undefined)
     expect(foreignRequests).toEqual([])
   }, { auto: true }],
+})
+
+/** The `test` for a service that needs a mail server: it trusts the certificate of `imapServer`. */
+export const testWithImapServer = test.extend<{ imapServer: ImapServer }>({
+  imapServer: async ({}, use) => {
+    const imapServer = await startImapServer()
+    await use(imapServer)
+    await imapServer.stop()
+  },
+
+  serviceSettings: async ({ imapServer }, use) => {
+    await use({ MAIL_POLLER_CA_FILE: imapServer.caFile })
+  },
 })
 
 export { expect }
