@@ -90,6 +90,8 @@ export const knownOutcomes = [
   'mailbox_login_rejected',
   'mailbox_unreachable',
   'mailbox_password_unreadable',
+  'folder_not_found',
+  'message_not_found',
   'client_not_found',
   'client_revoked',
   'bookmark_invalid',
