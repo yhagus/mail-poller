@@ -1,9 +1,9 @@
-import { registerEndpoint, renderSuspended } from '@nuxt/test-utils/runtime'
+import { renderSuspended } from '@nuxt/test-utils/runtime'
 import { screen, waitFor, within } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
-import { readBody } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '~/app.vue'
+import { fakeChange, fakeRead, fakeSession, refuse } from './fake-api'
 
 const orders: Mailbox = {
   name: 'orders',
@@ -19,35 +19,21 @@ const orders: Mailbox = {
 
 const signUp: Mailbox = { ...orders, name: 'sign-up', loginStatus: 'rejected' }
 
-/** Stands in for one endpoint of the API: gets the body that was sent and returns the response. */
-function fakeEndpoint(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string) {
-  const answer = vi.fn<(body: unknown) => Response | Promise<Response>>()
-  registerEndpoint(`/api/v1/admin${path}`, {
-    method,
-    handler: async event => answer(method === 'GET' ? undefined : await readBody(event)),
-  })
-  return answer
-}
-
 function listOf(...mailboxes: Mailbox[]): Response {
   return Response.json({ mailboxes } satisfies MailboxList)
-}
-
-function refuse(status: number, code: string, details: Record<string, string> = {}): Response {
-  return Response.json({ error: { code, message: 'A message for callers of the API.', details } }, { status })
 }
 
 function connected(): Response {
   return Response.json({ status: 'ok' })
 }
 
-registerEndpoint('/api/v1/admin/session', () => ({ expiresAt: '2026-01-02T15:04:05Z' }))
-const answerList = fakeEndpoint('GET', '/mailboxes')
-const answerCreate = fakeEndpoint('POST', '/mailboxes')
-const answerConnectionTest = fakeEndpoint('POST', '/connection-test')
-const answerUpdate = fakeEndpoint('PATCH', '/mailboxes/sign-up')
-const answerRemove = fakeEndpoint('DELETE', '/mailboxes/sign-up')
-const answerSavedConnectionTest = fakeEndpoint('POST', '/mailboxes/sign-up/connection-test')
+fakeSession()
+const answerList = fakeRead('/mailboxes')
+const answerCreate = fakeChange('POST', '/mailboxes')
+const answerConnectionTest = fakeChange('POST', '/connection-test')
+const answerUpdate = fakeChange('PATCH', '/mailboxes/sign-up')
+const answerRemove = fakeChange('DELETE', '/mailboxes/sign-up')
+const answerSavedConnectionTest = fakeChange('POST', '/mailboxes/sign-up/connection-test')
 
 beforeEach(() => {
   vi.resetAllMocks()

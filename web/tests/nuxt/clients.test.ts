@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { readBody } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '~/app.vue'
+import { fakeRead, fakeSession } from './fake-api'
 
 const client: ManagedClient = {
   clientId: 'CHECKOUTID',
@@ -18,10 +19,6 @@ const client: ManagedClient = {
 // Invented, and as long as a real one.
 const secret = 'an-invented-client-secret-of-43-characters-'
 
-/** Stand in for the API's lists. */
-const answerClients = vi.fn<() => Response>()
-const answerMailboxes = vi.fn<() => Response>()
-
 /** Stands in for the API when a Client is created or changed. */
 const answerChange = vi.fn<(path: string, body: unknown) => Response>()
 
@@ -33,9 +30,9 @@ function mailboxesNamed(...names: string[]): Response {
   return Response.json({ mailboxes: names.map(name => ({ name })) })
 }
 
-registerEndpoint('/api/v1/admin/session', () => ({ expiresAt: '2026-01-02T15:04:05Z' }))
-registerEndpoint('/api/v1/admin/mailboxes', () => answerMailboxes())
-registerEndpoint('/api/v1/admin/clients', () => answerClients())
+fakeSession()
+const answerMailboxes = fakeRead('/mailboxes')
+const answerClients = fakeRead('/clients')
 registerEndpoint('/api/v1/admin/clients', {
   method: 'POST',
   handler: async event => answerChange('/clients', await readBody(event)),
