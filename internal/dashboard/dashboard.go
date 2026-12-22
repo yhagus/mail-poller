@@ -10,26 +10,27 @@ import (
 	"strings"
 )
 
-// embedded holds the built dashboard, or a placeholder page until there is one.
-// The "all:" prefix keeps folders whose names start with an underscore.
+// embedded holds the built dashboard in dist, which has only .gitkeep until someone
+// builds it, and a placeholder page to serve until then. The "all:" prefix keeps
+// names that start with an underscore or a dot.
 //
-//go:embed all:files
+//go:embed all:dist all:placeholder
 var embedded embed.FS
 
-// fallbackPages are the pages that can start client-side routing, best first. A
-// static Nuxt build makes 200.html for this. The placeholder has only index.html.
-var fallbackPages = []string{"200.html", "index.html"}
+// fallbackPage is the page that starts client-side routing. A static Nuxt build
+// always makes one, so it also tells whether the dashboard is built.
+const fallbackPage = "200.html"
 
 // Handler returns a handler for every path outside the API. A path without a
 // file gets the fallback page, so that the dashboard can route it in the browser.
 func Handler() (http.Handler, error) {
-	files, err := fs.Sub(embedded, "files")
+	folder, fallback := "dist", fallbackPage
+	if _, built := firstFile(embedded, path.Join(folder, fallback)); !built {
+		folder, fallback = "placeholder", "index.html"
+	}
+	files, err := fs.Sub(embedded, folder)
 	if err != nil {
 		return nil, fmt.Errorf("read dashboard files: %w", err)
-	}
-	fallback, ok := firstFile(files, fallbackPages...)
-	if !ok {
-		return nil, fmt.Errorf("dashboard files hold none of %v", fallbackPages)
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

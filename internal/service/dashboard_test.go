@@ -2,9 +2,12 @@ package service_test
 
 import (
 	"bytes"
+	"errors"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -25,18 +28,25 @@ func TestDashboardFilesAreServed(t *testing.T) {
 	caller.request("POST", "/", map[string]string{}).wantStatus(http.StatusMethodNotAllowed)
 }
 
+// It passes with the placeholder and with a built dashboard.
 func TestDashboardAssetsAreServedAsTheyAre(t *testing.T) {
 	t.Parallel()
 	caller := startService(t, nil).newCaller(t)
-	const asset = "/placeholder.css"
-	want, err := os.ReadFile(filepath.Join("..", "dashboard", "files", asset))
+
+	home := caller.request("GET", "/", nil)
+	stylesheet := regexp.MustCompile(`href="(/[^"]+\.css)"`).FindSubmatch(home.body)
+	if stylesheet == nil {
+		t.Fatalf("home page = %q, want it to use a stylesheet", home.body)
+	}
+	asset := string(stylesheet[1])
+	want, err := os.ReadFile(filepath.Join("..", "dashboard", "dist", asset))
+	if errors.Is(err, fs.ErrNotExist) {
+		want, err = os.ReadFile(filepath.Join("..", "dashboard", "placeholder", asset))
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if home := caller.request("GET", "/", nil); !strings.Contains(string(home.body), asset) {
-		t.Errorf("home page = %q, want it to use %s", home.body, asset)
-	}
 	res := caller.request("GET", asset, nil)
 	res.wantStatus(http.StatusOK)
 	if got := res.header.Get("Content-Type"); !strings.HasPrefix(got, "text/css") {

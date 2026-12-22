@@ -1,3 +1,6 @@
 /mail-poller
 *.db*
 .env
+# The dashboard build that the binary embeds. The folder itself must exist.
+/internal/dashboard/dist/*
+!/internal/dashboard/dist/.gitkeep
