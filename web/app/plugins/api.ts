@@ -11,6 +11,9 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   const api = $fetch.create({
     baseURL: '/api/v1/admin',
+    // By default a failed read is sent again. That would double the wait for a slow mail
+    // server and the entries in the Activity log.
+    retry: false,
     // `useApiFetch` wraps errors and keeps only the innermost cause. Without this, that
     // would be the browser's own network error, which `readApiError` can't tell from a bug.
     onRequestError() {

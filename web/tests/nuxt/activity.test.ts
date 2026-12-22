@@ -149,6 +149,19 @@ describe('the Activity log page', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
+  // The Activity log would get a second entry, and a slow mail server would be asked twice.
+  it('doesn\'t repeat a failed request by itself', async () => {
+    answerActivity.mockImplementation(() => Response.json(
+      { error: { code: 'mailbox_unreachable', message: 'The mail server can\'t be reached.' } },
+      { status: 502 },
+    ))
+
+    await renderSuspended(App, { route: '/activity' })
+
+    await screen.findByRole('alert')
+    expect(answerActivity).toHaveBeenCalledOnce()
+  })
+
   it('says that the service didn\'t answer when it can\'t be reached', async () => {
     const answer = globalThis.fetch
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
