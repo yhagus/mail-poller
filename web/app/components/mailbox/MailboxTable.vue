@@ -36,9 +36,12 @@ function describeServer({ host, port, tlsMode }: Mailbox): string {
     :ui="{ root: 'shrink-0', th: 'px-3 py-2', td: 'px-3 py-3 align-top whitespace-normal' }"
   >
     <template #name-cell="{ row: { original: mailbox } }">
-      <p class="font-medium text-highlighted wrap-anywhere">
+      <ULink
+        :to="mailboxPath(mailbox.name)"
+        class="font-medium text-highlighted underline-offset-4 wrap-anywhere hover:underline"
+      >
         {{ mailbox.name }}
-      </p>
+      </ULink>
       <div class="mt-1 space-y-1 text-xs wrap-anywhere xl:hidden">
         <p>{{ mailbox.username }}</p>
         <p>{{ describeServer(mailbox) }}</p>
