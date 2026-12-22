@@ -12,4 +12,4 @@ Install [bun](https://bun.sh) and Node 24, then run these in `web/`:
 | `bun run check` | Runs `lint`, `typecheck` and `test`. |
 | `bun run test:e2e` | Builds the dashboard and the binary, then runs the browser tests against it. Needs Go, and once `bunx playwright install chromium`. |
 
-Each browser test starts its own service with an empty data file (`tests/e2e/fixtures.ts`).
+Each browser test starts its own service with an empty data file (`tests/e2e/fixtures.ts`). Tests written with `testWithImapServer` also get their own mail server, whose certificate the service trusts.
