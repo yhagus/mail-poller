@@ -2,7 +2,7 @@
  * Submits a form to the API and keeps the error to show on it. `fields` are the names
  * the API uses for the fields on the form. `send` makes the request.
  *
- * `submit` returns whether it worked.
+ * `submit` returns whether it worked. `clearError` is for forms that can be opened again.
  */
 export function useFormSubmit<Field extends string>(fields: readonly Field[], send: () => Promise<void>) {
   const isSubmitting = ref(false)
@@ -26,5 +26,9 @@ export function useFormSubmit<Field extends string>(fields: readonly Field[], se
     }
   }
 
-  return { submit, isSubmitting, formError }
+  function clearError(): void {
+    failure.value = null
+  }
+
+  return { submit, isSubmitting, formError, clearError }
 }
