@@ -33,8 +33,6 @@ function showCredentials(client: IssuedClient): void {
   issuedClient.value = client
   void refresh()
 }
-
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 </script>
 
 <template>
@@ -87,7 +85,7 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
           </template>
         </ClientTable>
         <p class="text-xs text-muted">
-          Times are in your time zone, {{ timeZone }}. A Client may have been used up to a minute later than shown.
+          Times are in your time zone, {{ localTimeZone }}. A Client may have been used up to a minute later than shown.
         </p>
       </template>
 

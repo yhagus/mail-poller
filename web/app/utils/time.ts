@@ -19,6 +19,9 @@ export function fromDateTimeInput(value: string): string {
 
 const localTimeFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'medium' })
 
+/** The time zone of every time that the dashboard shows, such as "Asia/Jakarta". */
+export const localTimeZone = localTimeFormat.resolvedOptions().timeZone
+
 /** Shows an RFC 3339 time in the browser's time zone, such as "2 Jan 2026, 10:04:05". */
 export function formatLocalTime(time: string): string {
   return localTimeFormat.format(new Date(time))

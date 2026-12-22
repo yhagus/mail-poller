@@ -82,7 +82,9 @@ function describeServer({ host, port, tlsMode }: Mailbox): string {
       </div>
     </template>
     <template #loading>
-      Loading Mailboxes
+      <LoadingNote class="justify-center">
+        Loading Mailboxes
+      </LoadingNote>
     </template>
   </UTable>
 </template>

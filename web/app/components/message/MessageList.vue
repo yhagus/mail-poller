@@ -59,10 +59,10 @@ function describeRecipients({ recipients }: MessageHeader): string {
         >
           <span class="flex items-baseline justify-between gap-3">
             <span class="truncate text-default">{{ nameSender(header.sender) }}</span>
-            <time
-              :datetime="header.receivedAt"
-              class="shrink-0 text-xs text-muted tabular-nums"
-            >{{ formatLocalTime(header.receivedAt) }}</time>
+            <LocalTime
+              :time="header.receivedAt"
+              class="shrink-0 text-xs text-muted"
+            />
           </span>
           <span class="block truncate font-medium text-highlighted">{{ describeSubject(header.subject) }}</span>
           <span class="block truncate text-xs text-muted">

@@ -9,8 +9,6 @@ const emit = defineEmits<{ startOver: [] }>()
 
 const url = messageUrl(props.mailboxName, props.view)
 const { data: opened, status, error, refresh } = useApiFetch<OpenedMessage>(url, { key: url })
-
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 </script>
 
 <template>
@@ -52,8 +50,8 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
           Arrived
         </dt>
         <dd>
-          <time :datetime="opened.message.receivedAt">{{ formatLocalTime(opened.message.receivedAt) }}</time>
-          <span class="text-muted"> ({{ timeZone }})</span>
+          <LocalTime :time="opened.message.receivedAt" />
+          <span class="text-muted"> ({{ localTimeZone }})</span>
         </dd>
       </dl>
     </header>

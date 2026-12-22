@@ -170,7 +170,7 @@ describe('an open Message', () => {
     expect(await within(message).findByRole('heading', { name: 'Your sign-up code' })).toBeVisible()
     expect(message).toHaveTextContent('Invented Shop <noreply@shop.example>')
     expect(message).toHaveTextContent('buyer+17@example.com, The team <team@example.com>')
-    expect(message).toHaveTextContent('2 Jan 2026, 10:04:05')
+    expect(within(message).getByTitle('2026-01-02T03:04:05Z')).toHaveTextContent('2 Jan 2026, 10:04:05')
     expect(within(message).getByText(/^Your code is 482913\.\s+It expires soon\.$/)).toBeVisible()
     expect(answerMessage).toHaveBeenCalledExactlyOnceWith({ folder: 'Junk' })
     expect(useRoute().fullPath).toBe('/mailboxes/orders?folder=Junk&cursor=1-20&message=1-12')

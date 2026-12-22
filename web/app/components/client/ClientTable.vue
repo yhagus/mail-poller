@@ -44,7 +44,7 @@ const columns: TableColumn<ManagedClient>[] = [
         icon="i-lucide-ban"
         class="mt-2"
       >
-        Revoked on {{ formatLocalTime(client.revokedAt) }}
+        <span>Revoked on <LocalTime :time="client.revokedAt" /></span>
       </UBadge>
       <div class="mt-2 space-y-2 text-xs lg:hidden">
         <ClientMailboxes :mailboxes="client.mailboxes" />
@@ -73,7 +73,9 @@ const columns: TableColumn<ManagedClient>[] = [
       </div>
     </template>
     <template #loading>
-      Loading Clients
+      <LoadingNote class="justify-center">
+        Loading Clients
+      </LoadingNote>
     </template>
     <template #empty>
       <slot name="empty" />

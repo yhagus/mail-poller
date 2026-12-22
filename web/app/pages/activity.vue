@@ -16,8 +16,6 @@ const loadError = computed(() =>
   placeFormError(error.value ? readApiError(error.value) : null, activityFilterNames),
 )
 
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-
 function pageLocation(shownFilters: ActivityFilters, shownCursor = ''): PageLocation {
   return { path: route.path, query: withoutEmpty({ ...shownFilters, cursor: shownCursor }) }
 }
@@ -79,7 +77,7 @@ function pageLocation(shownFilters: ActivityFilters, shownCursor = ''): PageLoca
 
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-xs text-muted">
-            Times are in your time zone, {{ timeZone }}. Entries are kept for 7 days.
+            Times are in your time zone, {{ localTimeZone }}. Entries are kept for 7 days.
           </p>
           <nav
             v-if="cursor || page?.nextCursor"

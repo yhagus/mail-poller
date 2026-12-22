@@ -3,11 +3,9 @@ defineProps<{ time: string | null }>()
 </script>
 
 <template>
-  <time
+  <LocalTime
     v-if="time"
-    :datetime="time"
-    :title="time"
-    class="tabular-nums"
-  >{{ formatLocalTime(time) }}</time>
+    :time="time"
+  />
   <span v-else>Never</span>
 </template>

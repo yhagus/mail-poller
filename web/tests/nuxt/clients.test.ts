@@ -175,7 +175,10 @@ describe('the Clients page', () => {
     answerClients.mockImplementation(() => listOf({ ...client, revokedAt: '2026-01-02T04:00:00Z' }))
     await userEvent.click(within(confirmation).getByRole('button', { name: 'Revoke Client' }))
 
-    expect(await screen.findByText('Revoked on 2 Jan 2026, 11:00:00')).toBeVisible()
+    const revokedMark = await screen.findByText(/^Revoked on/)
+    expect(revokedMark).toBeVisible()
+    expect(revokedMark).toHaveTextContent('Revoked on 2 Jan 2026, 11:00:00')
+    expect(within(revokedMark).getByTitle('2026-01-02T04:00:00Z')).toBeVisible()
     expect(answerChange).toHaveBeenCalledExactlyOnceWith('/clients/CHECKOUTID/revoke', null)
   })
 
