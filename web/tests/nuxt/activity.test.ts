@@ -32,6 +32,7 @@ registerEndpoint('/api/v1/admin/activity', (event) => {
 
 describe('the Activity log page', () => {
   beforeEach(() => {
+    vi.restoreAllMocks()
     answerActivity.mockReset()
   })
 
@@ -146,5 +147,17 @@ describe('the Activity log page', () => {
 
     expect(await screen.findByText('sign_in')).toBeVisible()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('says that the service didn\'t answer when it can\'t be reached', async () => {
+    const answer = globalThis.fetch
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const isActivity = String(input).includes('/admin/activity')
+      return isActivity ? Promise.reject(new TypeError('Failed to fetch')) : answer(input, init)
+    })
+
+    await renderSuspended(App, { route: '/activity' })
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The service didn\'t answer.')
   })
 })

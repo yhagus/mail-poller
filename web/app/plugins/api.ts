@@ -11,6 +11,11 @@ export default defineNuxtPlugin((nuxtApp) => {
 
   const api = $fetch.create({
     baseURL: '/api/v1/admin',
+    // `useApiFetch` wraps errors and keeps only the innermost cause. Without this, that
+    // would be the browser's own network error, which `readApiError` can't tell from a bug.
+    onRequestError() {
+      throw unreachableError()
+    },
     async onResponseError({ response }) {
       if (response.status !== unauthorizedStatus) return
       session.markEnded()
