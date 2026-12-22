@@ -56,7 +56,7 @@ type Settings struct {
 // Provider is a way of reaching Mailboxes. It is safe for concurrent use.
 type Provider interface {
 	// Connect reaches the mail server and checks its certificate, but sends no
-	// credentials yet. The caller must call Login on the connection.
+	// credentials yet. The caller must call Login or Close on the connection.
 	//
 	// It gives up when ctx ends, and after a time limit of its own. It returns
 	// ErrUnreachable, ErrCertificate, or the error of a ctx that ended first.
@@ -73,6 +73,8 @@ type Connection interface {
 	// of it. It returns ErrUnreachable, ErrLoginRejected, or the error of a ctx that
 	// ended first.
 	Login(ctx context.Context) (Session, error)
+	// Close ends the connection without signing in.
+	Close()
 }
 
 // Session is a signed-in connection to one Mailbox, for one caller at a time. Nothing

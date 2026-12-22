@@ -1,6 +1,7 @@
 package extraction_test
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/yhagus/mail-poller/internal/extraction"
@@ -33,8 +34,15 @@ func TestTextOfHTML(t *testing.T) {
 		"a < b <3 </> c <": "a < b <3 c <",
 		"a<b":              "a", // Cut off inside a tag.
 	} {
-		if got := extraction.HTMLText(html); got != want {
-			t.Errorf("HTMLText(%q) = %q, want %q", html, got, want)
+		if got := (extraction.Message{HTML: &html}).TextFromHTML(); got == nil || *got != want {
+			t.Errorf("text of %q = %s, want %q", html, quoted(got), want)
 		}
 	}
+}
+
+func quoted(text *string) string {
+	if text == nil {
+		return "nil"
+	}
+	return strconv.Quote(*text)
 }

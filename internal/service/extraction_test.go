@@ -33,14 +33,14 @@ func (o otpResult) String() string {
 	return fmt.Sprintf("%s %q", o.Status, o.Candidates)
 }
 
-// textEmail returns a Message with only plain text.
-func textEmail(subject, text string) string {
+// textMessage returns a Message with only plain text.
+func textMessage(subject, text string) string {
 	return "From: Toko Contoh <noreply@shop.example>\nTo: qa@example.test\nSubject: " + subject +
 		"\nContent-Type: text/plain; charset=utf-8\n\n" + text
 }
 
-// htmlEmail returns a Message with only HTML.
-func htmlEmail(subject, html string) string {
+// htmlMessage returns a Message with only HTML.
+func htmlMessage(subject, html string) string {
 	return "From: Toko Contoh <noreply@shop.example>\nTo: qa@example.test\nSubject: " + subject +
 		"\nContent-Type: text/html; charset=utf-8\n\n" + html
 }
@@ -56,8 +56,8 @@ type link struct {
 	Text *string `json:"text"`
 }
 
-// pollEmail delivers a Message and returns what a Poll with these options finds in it.
-func (f *pollFixture) pollEmail(raw string, options map[string]any) extracted {
+// pollMessage delivers a Message and returns what a Poll with these options finds in it.
+func (f *pollFixture) pollMessage(raw string, options map[string]any) extracted {
 	f.t.Helper()
 	res := f.pollOnce(func() { f.deliver("INBOX", raw) }, options)
 	res.wantStatus(http.StatusOK)
@@ -73,42 +73,42 @@ func TestOTPIsFoundOrNotOrAmbiguous(t *testing.T) {
 	t.Parallel()
 	f := startPolling(t)
 	tests := map[string]struct {
-		email string
-		want  otpResult
+		raw  string
+		want otpResult
 	}{
-		"found":          {textEmail("Sign in", "Your code is 482913.\n"), foundOTP("482913")},
-		"written twice":  {textEmail("482913 is your code", "Your code is 482913.\n"), foundOTP("482913")},
-		"none":           {textEmail("Welcome", "Thanks for joining Toko Contoh.\n"), noOTP},
-		"equally likely": {textEmail("Sign in", "Your code is 482913 or 571204.\n"), ambiguousOTP("482913", "571204")},
+		"found":          {textMessage("Sign in", "Your code is 482913.\n"), foundOTP("482913")},
+		"written twice":  {textMessage("482913 is your code", "Your code is 482913.\n"), foundOTP("482913")},
+		"none":           {textMessage("Welcome", "Thanks for joining Toko Contoh.\n"), noOTP},
+		"equally likely": {textMessage("Sign in", "Your code is 482913 or 571204.\n"), ambiguousOTP("482913", "571204")},
 	}
 	for name, tt := range tests {
-		if got := f.pollEmail(tt.email, nil).OTP; !reflect.DeepEqual(*got, tt.want) {
+		if got := f.pollMessage(tt.raw, nil).OTP; !reflect.DeepEqual(*got, tt.want) {
 			t.Errorf("%s: OTP = %v, want %v", name, got, tt.want)
 		}
 	}
 }
 
-// otpTest is an email and the OTP it should give.
+// otpTest is a Message and the OTP it should give.
 type otpTest struct {
 	subject, body string
 	want          otpResult
 }
 
-// checkOTPs delivers an email for every test and polls for it. email makes one from a
+// checkOTPs delivers a Message for every test and polls for it. compose makes one from a
 // subject and a body.
-func checkOTPs(t *testing.T, email func(subject, body string) string, tests map[string]otpTest) {
+func checkOTPs(t *testing.T, compose func(subject, body string) string, tests map[string]otpTest) {
 	t.Helper()
 	f := startPolling(t)
 	for name, tt := range tests {
-		if got := f.pollEmail(email(tt.subject, tt.body), nil).OTP; !reflect.DeepEqual(*got, tt.want) {
+		if got := f.pollMessage(compose(tt.subject, tt.body), nil).OTP; !reflect.DeepEqual(*got, tt.want) {
 			t.Errorf("%s: OTP = %v, want %v", name, got, tt.want)
 		}
 	}
 }
 
-func TestOTPInRealisticEmails(t *testing.T) {
+func TestOTPInRealisticMessages(t *testing.T) {
 	t.Parallel()
-	checkOTPs(t, textEmail, map[string]otpTest{
+	checkOTPs(t, textMessage, map[string]otpTest{
 		"English sign-in": {"Your sign-in code", `Hi Budi,
 
 Use the code below to sign in to Example Shop. It is valid for 10
@@ -151,6 +151,136 @@ Total: Rp 150.000. Kode pos: 12190. Hubungi kami di 1500888.
 	})
 }
 
+// The next three tests hold what a person makes of a Message, whatever the rules are.
+// 12190 is always a postcode.
+
+func TestOTPIsTheOneThatAReaderWouldTake(t *testing.T) {
+	t.Parallel()
+	const footer = "\n\nExample Shop\nJl. Contoh Raya No. 1200, Jakarta 12190\n"
+	checkOTPs(t, textMessage, map[string]otpTest{
+		// Security warnings.
+		"warning around the code": {"Hi", "Do not share your OTP 482913 with anyone. This code expires in 3600 seconds." + footer, foundOTP("482913")},
+		"warning around the code, Indonesian": {"Hi", "Jangan bagikan kode OTP 482913 kepada siapapun. Kode berlaku 3600 detik." + footer,
+			foundOTP("482913")},
+		"warning that ends in the code": {"Hi", "Do not share this code with anyone: 482913" + footer, foundOTP("482913")},
+		"warning before the code": {"Hi", "RAHASIA! Jangan berikan kode ini kepada siapa pun, termasuk petugas kami di 1500888.\nKode OTP Anda: 482913" + footer,
+			foundOTP("482913")},
+		"warning after the code": {"Hi", "Enter 482913 to verify your email. Never give this code to anyone, not even to our staff at 1500888." + footer,
+			foundOTP("482913")},
+		"warning after the code, Indonesian": {"Hi", "Masukkan 482913 untuk verifikasi akun Anda. Jangan berikan kode ini kepada siapa pun, " +
+			"termasuk petugas kami di 1500888." + footer, foundOTP("482913")},
+		"unrelated negation": {"Hi", "Don't worry, your new code is 482913." + footer, foundOTP("482913")},
+		"not requested":      {"Hi", "Your code: 482913\n\nIf you did not request this code, contact us at 1500888." + footer, foundOTP("482913")},
+
+		// Validity periods.
+		"seconds":                   {"Hi", "Masukkan 482913 di aplikasi. Kode ini berlaku 1800 detik.", foundOTP("482913")},
+		"minutes":                   {"Hi", "Enter 482913 in the app. The code is valid for 1440 minutes.", foundOTP("482913")},
+		"time without a colon":      {"Hi", "Enter 482913 in the app. The code is valid until 2359.", foundOTP("482913")},
+		"time in Indonesian":        {"Hi", "Kode berlaku sampai pukul 2359 WIB.\n\nMasukkan 482913 di aplikasi.", foundOTP("482913")},
+		"date on a line of its own": {"Hi", "Kode verifikasi Anda berlaku sampai:\n24-12-2026\n\nMasukkan 482913 di aplikasi.", foundOTP("482913")},
+		"period inside brackets":    {"Hi", "Kode OTP (berlaku 3600 detik): 482913" + footer, foundOTP("482913")},
+		"today":                     {"Hi", "Gunakan kode 482913 hari ini." + footer, foundOTP("482913")},
+
+		// Amounts and limits.
+		"limit":             {"Hi", "OTP transaksi: 482913. Verifikasi di aplikasi, batas 5000000." + footer, foundOTP("482913")},
+		"limit in between":  {"Hi", "Kode verifikasi untuk limit transaksi harian 10000000 adalah 571204." + footer, foundOTP("571204")},
+		"limit in English":  {"Hi", "To verify your new daily limit of 5000000, enter 482913 in the app." + footer, foundOTP("482913")},
+		"limit elsewhere":   {"Hi", "Your new limit is 5000000, and it needs verification.\n\nEnter 482913 in the app.", foundOTP("482913")},
+		"amount":            {"Hi", "Gunakan 482913 untuk verifikasi transfer sebesar 2500000 ke rekening 48291377." + footer, foundOTP("482913")},
+		"amount and points": {"Hi", "Verify the use of 5000 points with 482913." + footer, foundOTP("482913")},
+		"payment by card": {"Konfirmasi pembayaran", `Yth. Nasabah,
+
+JANGAN BERIKAN KODE INI KEPADA SIAPA PUN TERMASUK PIHAK BANK.
+Kode OTP untuk transaksi Anda di TOKO CONTOH sebesar Rp1.250.000 dengan kartu berakhiran 4821 adalah 571204.
+Berlaku 5 menit. Info: 1500888.
+`, foundOTP("571204")},
+
+		// Numbers of orders, accounts and the like.
+		"account in between":    {"Hi", "Verification code for your account: 482913" + footer, foundOTP("482913")},
+		"payment in between":    {"Hi", "Kode OTP untuk pembayaran: 482913" + footer, foundOTP("482913")},
+		"phone in between":      {"Hi", "Kode verifikasi nomor telepon: 482913" + footer, foundOTP("482913")},
+		"order in between":      {"Hi", "Your code for order 48291377 is 571204." + footer, foundOTP("571204")},
+		"account number":        {"Hi", "Kode verifikasi akun 48291377 adalah 571204." + footer, foundOTP("571204")},
+		"user ID":               {"Hi", "Kode OTP untuk User ID 48291377: 571204" + footer, foundOTP("571204")},
+		"transaction to verify": {"Hi", "To verify transaction 48291377, enter 571204." + footer, foundOTP("571204")},
+		"order before the code": {"Hi", "Order number: 48291377, verification code: 571204" + footer, foundOTP("571204")},
+		"order after the code":  {"Hi", "Verification code: 571204, order number: 48291377" + footer, foundOTP("571204")},
+		"order number on a line of its own": {"Hi", "Masukkan 482913 untuk verifikasi pesanan Anda.\n\nNo. pesanan\n48291377" + footer,
+			foundOTP("482913")},
+		"hidden phone number":      {"Hi", "Kode OTP untuk 0812****3456: 482913" + footer, foundOTP("482913")},
+		"customer in the greeting": {"Hi", "Dear customer 48291377,\n\nYour one-time password is 571204." + footer, foundOTP("571204")},
+
+		// "OTP transaksi", "kode referensi" and older codes.
+		"OTP transaksi":              {"Hi", "OTP transaksi 482913, berlaku 5 menit.", foundOTP("482913")},
+		"OTP transaksi and a number": {"Hi", "OTP transaksi 48291377:\n\n571204" + footer, foundOTP("571204")},
+		"kode referensi":             {"Hi", "Kode referensi: 48291377\nKode OTP: 571204" + footer, foundOTP("571204")},
+		"kode referensi alone":       {"Hi", "Kode referensi Anda adalah 48291377. Masukkan 571204 untuk melanjutkan.", foundOTP("571204")},
+		"OTP reference":              {"Hi", "OTP reference: 48291377\nOTP: 571204" + footer, foundOTP("571204")},
+		"reference in brackets":      {"Hi", "Kode OTP 571204 (ref 48291377)" + footer, foundOTP("571204")},
+		"previous code":              {"Hi", "Your previous code 571204 no longer works. Enter 482913 to continue.", foundOTP("482913")},
+		"previous code, Indonesian":  {"Hi", "Masukkan 482913. Kode lama Anda 571204 sudah hangus.", foundOTP("482913")},
+
+		// Several numbers in one sentence.
+		"everything at once": {"Hi", "Gunakan kode 571204 untuk pesanan 48291377 senilai 1250000 sebelum pukul 1430." + footer, foundOTP("571204")},
+
+		// The code in the subject, or below it.
+		"subject":              {"Kode verifikasi: 482913", "Kode berlaku 3600 detik. Jangan bagikan kode ini, hubungi 1500888." + footer, foundOTP("482913")},
+		"subject in English":   {"482913 is your Example code", "It expires in 3600 seconds. Never share the code with anyone." + footer, foundOTP("482913")},
+		"below the subject":    {"Your code for order 48291377", "571204\n\nIt works only once." + footer, foundOTP("571204")},
+		"on a line of its own": {"Hi", "Kode verifikasi akun Anda:\n\n482913\n\nBerlaku 3600 detik. Jangan bagikan kode ini." + footer, foundOTP("482913")},
+	})
+}
+
+func TestDoubtfulOTPIsAmbiguous(t *testing.T) {
+	t.Parallel()
+	checkOTPs(t, textMessage, map[string]otpTest{
+		// Not even a reader can tell.
+		"two in one sentence": {"Hi", "Masukkan 482913 atau 571204 untuk verifikasi.", ambiguousOTP("482913", "571204")},
+		"code for a transaction, or its number": {"Hi", "Kode OTP untuk transaksi 482913 berlaku 5 menit.\n\nJakarta 12190",
+			ambiguousOTP("482913", "12190")},
+
+		// A reader can tell, but what gives it away isn't something that the rules know.
+		"warning with more to it": {"Hi", "Do not share this code with anyone, not even with our staff: 482913.\n\nJakarta 12190",
+			ambiguousOTP("482913", "12190")},
+		"warning, and a number near the word": {"Hi", "A login from branch 5712 needs a verification code. Never share the code, not even with us: 482913.",
+			ambiguousOTP("5712", "482913")},
+		"OTP transaksi above a postcode": {"Hi", "OTP transaksi 482913, berlaku 5 menit.\n\nJakarta 12190", ambiguousOTP("482913", "12190")},
+		"no code word near it":           {"Hi", "Kode untuk pesanan 48291377 sudah dibuat.\n\nMasukkan 571204 di aplikasi.", ambiguousOTP("48291377", "571204")},
+		"code word only in the subject": {"Kode verifikasi Anda", "Halo Budi,\n\nMasukkan angka ini:\n\n482913\n\nJakarta 12190",
+			ambiguousOTP("482913", "12190")},
+		"other number near the word": {"Hi", "Verification required for payment 48291377. Enter 571204 to approve.",
+			ambiguousOTP("48291377", "571204")},
+		"other kind of code":           {"Hi", "Kode toko: 5712\n\nMasukkan 482913 untuk melanjutkan.", ambiguousOTP("5712", "482913")},
+		"other kind of code, directly": {"Hi", "Your store code is 5712. Enter 482913 to continue.", ambiguousOTP("5712", "482913")},
+		"transaction after a colon": {"Hi", "Verifikasi transaksi: 48291377\n\nGunakan 571204 untuk menyetujui.",
+			ambiguousOTP("48291377", "571204")},
+		"address near the word": {"Hi", "Example Shop, Jakarta 12190, asks you to verify your email.\n\n482913\n\nIt expires soon.",
+			ambiguousOTP("12190", "482913")},
+		"account number after a colon": {"Hi", "Verification code requested for account: 48291377\n\n571204", ambiguousOTP("48291377", "571204")},
+		"code that stopped working":    {"Hi", "Kode 571204 sudah tidak berlaku. Kode baru Anda 482913.", ambiguousOTP("571204", "482913")},
+	})
+}
+
+func TestMessageWithoutAReadableOTPHasNone(t *testing.T) {
+	t.Parallel()
+	const footer = "\n\nExample Shop, Jakarta 12190\n"
+	checkOTPs(t, textMessage, map[string]otpTest{
+		"order number":              {"Hi", "Your code for order 48291377 is ready in the app.", noOTP},
+		"phone number":              {"Password changed", "We never ask for your password. Contact our staff at 1500888.", noOTP},
+		"phone number in a warning": {"Password changed", "Never tell anyone your password, not even our staff at 1500888.", noOTP},
+		"reference code":            {"Hi", "Your reference code is 48291377.", noOTP},
+		"limit":                     {"Hi", "Limit transaksi harian Anda: 5000000. Verifikasi di aplikasi.", noOTP},
+
+		// The code has a form that needs a pattern. The postcode must not take its place.
+		"letters and digits":                 {"Hi", "Your code is K7QX2M." + footer, noOTP},
+		"letters and digits, on its own":     {"Hi", "Kode verifikasi Anda:\n\nK7QX2M" + footer, noOTP},
+		"prefix":                             {"Hi", "G-482913 is your Example verification code." + footer, noOTP},
+		"in two groups":                      {"Hi", "Kode Anda: 482 913" + footer, noOTP},
+		"in two groups, on its own":          {"Hi", "Your code is below.\n\n  482-913" + footer, noOTP},
+		"in two groups, next to other words": {"Hi", "Kode OTP untuk akun Anda adalah 482 913, berlaku 5 menit di perangkat 5712." + footer, noOTP},
+	})
+}
+
 func TestNumbersThatAreNotAnOTP(t *testing.T) {
 	t.Parallel()
 	// Each has a code word next to the number, so that only the number itself decides.
@@ -166,7 +296,7 @@ func TestNumbersThatAreNotAnOTP(t *testing.T) {
 	} {
 		tests[number] = otpTest{"Kode", "Kode: " + number + "\n", noOTP}
 	}
-	checkOTPs(t, textEmail, tests)
+	checkOTPs(t, textMessage, tests)
 }
 
 func TestNumbersThatCanBeAnOTP(t *testing.T) {
@@ -174,20 +304,20 @@ func TestNumbersThatCanBeAnOTP(t *testing.T) {
 	tests := map[string]otpTest{}
 	for _, number := range []string{
 		"482913", "482913.", "482913, valid for 10 minutes", "482913!", "(482913)", "[482913]", "<482913>", `"482913."`, "“482913”", "'482913'",
-		"*482913*", "**482913**", "_482913_", "482913—keep it", "482913 (10 minutes)", "\u200b482913\u200b", "482\u200b913", "\u00a0482913\u00a0",
+		"*482913*", "**482913**", "482913**", "_482913_", "482913—keep it", "482913 (10 minutes)", "\u200b482913\u200b", "482\u200b913", "\u00a0482913\u00a0",
 	} {
 		tests[number] = otpTest{"Example", "Code:" + number + "\n", foundOTP("482913")}
 	}
 	tests["4 digits"] = otpTest{"Example", "Code: 0042\n", foundOTP("0042")}
 	tests["8 digits"] = otpTest{"Example", "Code: 48291377\n", foundOTP("48291377")}
-	checkOTPs(t, textEmail, tests)
+	checkOTPs(t, textMessage, tests)
 }
 
 func TestOTPNearACodeWordIsPreferred(t *testing.T) {
 	t.Parallel()
 	// 12190 is a number that could be the OTP if there were no better one.
 	const footer = "\n\nExample Shop, Jakarta 12190\n"
-	checkOTPs(t, textEmail, map[string]otpTest{
+	checkOTPs(t, textMessage, map[string]otpTest{
 		"word before":           {"Hi", "Your code is 482913." + footer, foundOTP("482913")},
 		"word after":            {"Hi", "482913 adalah kode verifikasi Anda." + footer, foundOTP("482913")},
 		"word further away":     {"Hi", "Use 482913 as your Example Shop verification code." + footer, foundOTP("482913")},
@@ -217,7 +347,7 @@ func TestOTPNearACodeWordIsPreferred(t *testing.T) {
 
 func TestYearIsAnOTPOnlyNearACodeWord(t *testing.T) {
 	t.Parallel()
-	checkOTPs(t, textEmail, map[string]otpTest{
+	checkOTPs(t, textMessage, map[string]otpTest{
 		"alone":               {"Hello", "Looking back at 2026.\n", noOTP},
 		"copyright":           {"Hello", "Welcome!\n\n© 2026 Code Shop\n", noOTP},
 		"copyright in words":  {"Hello", "Hak cipta 2026 Toko Kode. Copyright 2026 Code Shop\n", noOTP},
@@ -229,10 +359,10 @@ func TestYearIsAnOTPOnlyNearACodeWord(t *testing.T) {
 	})
 }
 
-func TestOTPInHTMLOnlyEmails(t *testing.T) {
+func TestOTPInHTMLOnlyMessages(t *testing.T) {
 	t.Parallel()
 	const footer = "<p>Toko Contoh, Jakarta 12190</p>"
-	checkOTPs(t, htmlEmail, map[string]otpTest{
+	checkOTPs(t, htmlMessage, map[string]otpTest{
 		"realistic": {"Verifikasi akun", `<!DOCTYPE html>
 <html><head><title>Kode 5712</title><style>.kode { color: #482000; width: 6000px }</style>
 <!--[if mso]><xml><o:PixelsPerInch>9600</o:PixelsPerInch></xml><![endif]--></head>
@@ -256,15 +386,21 @@ func TestOTPInHTMLOnlyEmails(t *testing.T) {
 			"<tr><td><p>5712</p></td><td><p>482913</p></td></tr></table>", ambiguousOTP("5712", "482913")},
 		"one digit in each cell": {"Hi", "Code: <table><tr><td>4</td><td>8</td><td>2</td><td>9</td></tr></table>", noOTP},
 		"digits in two blocks":   {"Hi", "Code: <div>48</div><div>29</div>", noOTP},
-		"line break":             {"Hi", "Your code:<br>482913<br/>" + footer, foundOTP("482913")},
-		"entities":               {"Hi", "Your code: &#52;&#x38;2913&period;" + footer, foundOTP("482913")},
+		"thing in between": {"Hi", "<table><tr><td>Kode verifikasi akun</td><td>482913</td></tr>" +
+			"<tr><td>Batas transaksi</td><td>5000000</td></tr></table>" + footer, foundOTP("482913")},
+		"order in the same row": {"Hi", "<table><tr><td>Order</td><td>48291377</td><td>OTP</td><td>571204</td></tr></table>" + footer, foundOTP("571204")},
+		"order at the end of the row": {"Hi", "<table><tr><td>OTP</td><td>571204</td><td>Order</td><td>48291377</td></tr></table>" + footer,
+			foundOTP("571204")},
+		"one digit in each cell, and a postcode": {"Hi", "<table><tr><td>Kode</td><td>4</td><td>8</td><td>2</td><td>9</td></tr></table>" + footer, noOTP},
+		"line break":                             {"Hi", "Your code:<br>482913<br/>" + footer, foundOTP("482913")},
+		"entities":                               {"Hi", "Your code: &#52;&#x38;2913&period;" + footer, foundOTP("482913")},
 	})
 }
 
 func TestPlainTextIsPreferredToHTMLForTheOTP(t *testing.T) {
 	t.Parallel()
 	f := startPolling(t)
-	email := func(text string) string {
+	compose := func(text string) string {
 		return "Subject: Hi\nContent-Type: multipart/alternative; boundary=b\n\n--b\nContent-Type: text/plain\n\n" + text +
 			"\n--b\nContent-Type: text/html\n\n<p>Code: 571204</p>\n--b--\n"
 	}
@@ -273,7 +409,7 @@ func TestPlainTextIsPreferredToHTMLForTheOTP(t *testing.T) {
 		"Open this email in HTML.": noOTP,
 		" \n":                      foundOTP("571204"), // As good as no plain text.
 	} {
-		if got := f.pollEmail(email(text), nil).OTP; !reflect.DeepEqual(*got, want) {
+		if got := f.pollMessage(compose(text), nil).OTP; !reflect.DeepEqual(*got, want) {
 			t.Errorf("text %q: OTP = %v, want %v", text, got, want)
 		}
 	}
@@ -289,7 +425,7 @@ func TestOTPInOtherCharacterSets(t *testing.T) {
 		"UTF-16 in base64": {"text/plain; charset=utf-16le\nContent-Transfer-Encoding: base64", "SwBvAGQAZQA6AKAANAA4ADIAOQAxADMA"},
 		"unknown":          {"text/plain; charset=x-invented", "Caf\xe9: kode Anda 482913"},
 	} {
-		got := f.pollEmail("Subject: =?iso-8859-1?q?Caf=E9?=\nContent-Type: "+tt.contentType+"\n\n"+tt.body, nil).OTP
+		got := f.pollMessage("Subject: =?iso-8859-1?q?Caf=E9?=\nContent-Type: "+tt.contentType+"\n\n"+tt.body, nil).OTP
 		if want := foundOTP("482913"); !reflect.DeepEqual(*got, want) {
 			t.Errorf("%s: OTP = %v, want %v", name, got, want)
 		}
@@ -318,14 +454,14 @@ func TestOTPPattern(t *testing.T) {
 		`(nothing)?code`:           noOTP,
 		`no such code`:             noOTP,
 	} {
-		got := f.pollEmail(textEmail("Subject-x9", text), map[string]any{"otpPattern": pattern}).OTP
+		got := f.pollMessage(textMessage("Subject-x9", text), map[string]any{"otpPattern": pattern}).OTP
 		if !reflect.DeepEqual(*got, want) {
 			t.Errorf("%s: OTP = %v, want %v", pattern, got, want)
 		}
 	}
 
-	inHTML := htmlEmail("Hi", "<p>Kode: <b>AB</b><b>12</b></p>")
-	if got := f.pollEmail(inHTML, map[string]any{"otpPattern": `Kode: (\w+)`}).OTP; !reflect.DeepEqual(*got, foundOTP("AB12")) {
+	inHTML := htmlMessage("Hi", "<p>Kode: <b>AB</b><b>12</b></p>")
+	if got := f.pollMessage(inHTML, map[string]any{"otpPattern": `Kode: (\w+)`}).OTP; !reflect.DeepEqual(*got, foundOTP("AB12")) {
 		t.Errorf("OTP in HTML = %v, want AB12", got)
 	}
 }
@@ -358,8 +494,8 @@ func TestInvalidOTPPattern(t *testing.T) {
 	f.poll(map[string]any{"bookmark": bookmark, "timeoutSeconds": 0, "otpPattern": strings.Repeat("é", 300)}).wantTimeout(0)
 }
 
-// bothEmail returns a Message with plain text and HTML.
-func bothEmail(text, html string) string {
+// textAndHTMLMessage returns a Message with plain text and HTML.
+func textAndHTMLMessage(text, html string) string {
 	return "From: noreply@shop.example\nTo: qa@example.test\nSubject: Verify your email\n" +
 		"Content-Type: multipart/alternative; boundary=b\n\n--b\nContent-Type: text/plain; charset=utf-8\n\n" + text +
 		"\n--b\nContent-Type: text/html; charset=utf-8\n\n" + html + "\n--b--\n"
@@ -403,12 +539,12 @@ Home: https://shop.example/
 	help := link{"https://shop.example/help", nil}
 	unsubscribe := link{"https://shop.example/unsubscribe", nil}
 
-	f.pollEmail(bothEmail(text, html), nil).wantLinks(t, "both", home, verify, help, unsubscribe)
-	f.pollEmail(htmlEmail("Hi", html), nil).wantLinks(t, "HTML", home, verify, help)
-	f.pollEmail(textEmail("Hi", text), nil).wantLinks(t, "text", link{verify.URL, nil}, unsubscribe, link{home.URL, nil})
-	f.pollEmail(textEmail("https://shop.example/subject", "Hi"), nil).wantLinks(t, "none")
+	f.pollMessage(textAndHTMLMessage(text, html), nil).wantLinks(t, "both", home, verify, help, unsubscribe)
+	f.pollMessage(htmlMessage("Hi", html), nil).wantLinks(t, "HTML", home, verify, help)
+	f.pollMessage(textMessage("Hi", text), nil).wantLinks(t, "text", link{verify.URL, nil}, unsubscribe, link{home.URL, nil})
+	f.pollMessage(textMessage("https://shop.example/subject", "Hi"), nil).wantLinks(t, "none")
 
-	got := f.pollEmail(textEmail("Hi", "Codes: 482913 and 571204\nhttps://shop.example/"), nil)
+	got := f.pollMessage(textMessage("Hi", "Codes: 482913 and 571204\nhttps://shop.example/"), nil)
 	got.wantLinks(t, "ambiguous OTP", link{home.URL, nil})
 	if got.OTP.Status != "ambiguous" {
 		t.Errorf("OTP = %v, want it ambiguous", got.OTP)
@@ -439,7 +575,7 @@ func TestLinksInPlainText(t *testing.T) {
 		if want != "" {
 			links = []link{{want, nil}}
 		}
-		f.pollEmail(textEmail("Hi", text), nil).wantLinks(t, text, links...)
+		f.pollMessage(textMessage("Hi", text), nil).wantLinks(t, text, links...)
 	}
 }
 
@@ -465,7 +601,7 @@ func TestLinksInHTML(t *testing.T) {
 			"<a href='data:text/html,x'>b</a><a href='java\nscript:alert(1)'>c</a><a href='ftp://shop.example/'>d</a>" +
 			"<a href='/a'>e</a><a href='//shop.example/a'>f</a><a href='https:///a'>g</a><a href='https:shop.example'>h</a><a href=''>i</a>": nil,
 	} {
-		f.pollEmail(htmlEmail("Hi", html), nil).wantLinks(t, html, want...)
+		f.pollMessage(htmlMessage("Hi", html), nil).wantLinks(t, html, want...)
 	}
 }
 
@@ -496,7 +632,7 @@ func TestLinkFilters(t *testing.T) {
 		"both":                   {map[string]any{"linkDomain": "shop.example", "linkText": "verifikasi"}, []link{verify, mail}},
 		"URL as the text":        {map[string]any{"linkText": "shop.example"}, nil},
 	} {
-		got := f.pollEmail(htmlEmail("Kode 482913", html), tt.filters)
+		got := f.pollMessage(htmlMessage("Kode 482913", html), tt.filters)
 		got.wantLinks(t, name, tt.want...)
 		if want := foundOTP("482913"); !reflect.DeepEqual(*got.OTP, want) {
 			t.Errorf("%s: OTP = %v, want %v", name, got.OTP, want)

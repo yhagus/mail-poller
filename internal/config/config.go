@@ -37,7 +37,8 @@ const (
 type Config struct {
 	// AdminPassword signs the administrator in.
 	AdminPassword Secret
-	// EncryptionKey is the 32-byte key that encrypts Mailbox passwords.
+	// EncryptionKey is the 32-byte key that encrypts Mailbox passwords, and that the key
+	// for Bookmarks is derived from.
 	EncryptionKey Secret
 	// ListenAddr is the host:port the service listens on.
 	ListenAddr string

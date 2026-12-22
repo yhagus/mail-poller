@@ -19,22 +19,21 @@ import (
 
 const (
 	maxNameLength = 100 // characters
-	maxHostLength = 253 // The longest name DNS allows.
 	maxPort       = 65535
 )
 
 // mailboxResponse describes a Mailbox to the administrator. It has no password, and
 // nothing that tells whether there is a usable one.
 type mailboxResponse struct {
-	Name        string    `json:"name"`
-	Provider    string    `json:"provider"`
-	Host        string    `json:"host"`
-	Port        int       `json:"port"`
-	TLSMode     string    `json:"tlsMode"`
-	Username    string    `json:"username"`
-	LoginStatus string    `json:"loginStatus"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	Name        string           `json:"name"`
+	Provider    string           `json:"provider"`
+	Host        string           `json:"host"`
+	Port        int              `json:"port"`
+	TLSMode     provider.TLSMode `json:"tlsMode"`
+	Username    string           `json:"username"`
+	LoginStatus string           `json:"loginStatus"`
+	CreatedAt   time.Time        `json:"createdAt"`
+	UpdatedAt   time.Time        `json:"updatedAt"`
 }
 
 func newMailboxResponse(m store.Mailbox) mailboxResponse {
@@ -127,11 +126,14 @@ func validName(name string) bool {
 
 var hostNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*\.?$`)
 
+// validHost reports whether host can be a mail server: an IP address, or a name that DNS
+// can look up, where letters outside ASCII are written as "xn--...". validHostName accepts
+// such letters, because URLs in Messages have them.
 func validHost(host string) bool {
 	if _, err := netip.ParseAddr(host); err == nil {
 		return true
 	}
-	return len(host) <= maxHostLength && hostNamePattern.MatchString(host)
+	return len(host) <= maxHostNameLength && hostNamePattern.MatchString(host)
 }
 
 // validCredential refuses what no mail server accepts in a username or password.
@@ -139,9 +141,9 @@ func validCredential(value string) bool {
 	return value != "" && !strings.ContainsFunc(value, unicode.IsControl)
 }
 
-// mailboxAction is adminAction for an endpoint on one Mailbox, which it finds by the
+// adminMailboxAction is adminAction for an endpoint on one Mailbox, which it finds by the
 // name in the path.
-func (a *API) mailboxAction(action string, next func(http.ResponseWriter, *http.Request, store.Mailbox) error) handler {
+func (a *API) adminMailboxAction(action string, next func(http.ResponseWriter, *http.Request, store.Mailbox) error) handler {
 	return a.adminAction(action, func(w http.ResponseWriter, r *http.Request, _ session) error {
 		m, err := a.store.MailboxByName(r.Context(), r.PathValue("name"))
 		if err != nil {

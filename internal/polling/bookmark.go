@@ -11,6 +11,7 @@ import (
 
 	"github.com/yhagus/mail-poller/internal/config"
 	"github.com/yhagus/mail-poller/internal/provider"
+	"github.com/yhagus/mail-poller/internal/store"
 )
 
 // bookmarkKeyLabel makes the key for Bookmarks differ from any other key that is derived
@@ -41,7 +42,7 @@ func newBookmarkSealer(encryptionKey config.Secret) (bookmarkSealer, error) {
 }
 
 // seal returns the Bookmark for position in a folder of the Mailbox with this ID.
-func (s bookmarkSealer) seal(mailboxID, folder string, position provider.Position) string {
+func (s bookmarkSealer) seal(mailboxID store.MailboxID, folder string, position provider.Position) string {
 	content := binary.BigEndian.AppendUint32(nil, position.Validity)
 	content = binary.BigEndian.AppendUint32(content, position.Number)
 	content = append(content, folder...)
@@ -50,7 +51,7 @@ func (s bookmarkSealer) seal(mailboxID, folder string, position provider.Positio
 
 // open returns what seal was given, or ErrBookmarkInvalid when bookmark was changed, is
 // for another Mailbox, or was made with another encryption key.
-func (s bookmarkSealer) open(mailboxID, bookmark string) (folder string, position provider.Position, err error) {
+func (s bookmarkSealer) open(mailboxID store.MailboxID, bookmark string) (folder string, position provider.Position, err error) {
 	sealed, err := base64.RawURLEncoding.DecodeString(bookmark)
 	// Different texts can decode to the same bytes, and only one of them is the Bookmark.
 	if err != nil || base64.RawURLEncoding.EncodeToString(sealed) != bookmark {

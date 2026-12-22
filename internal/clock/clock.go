@@ -6,10 +6,12 @@ import (
 	"time"
 )
 
-// WithTimeout is context.WithTimeout on the clock behind after, which works as
-// time.After does. The context it returns has no deadline and always ends with
+// After waits on a clock, as time.After does on that of the system.
+type After func(time.Duration) <-chan time.Time
+
+// WithTimeout is context.WithTimeout on the clock behind after. The context it returns has no deadline and always ends with
 // context.Canceled. The caller must call the CancelFunc.
-func WithTimeout(ctx context.Context, limit time.Duration, after func(time.Duration) <-chan time.Time) (context.Context, context.CancelFunc) {
+func WithTimeout(ctx context.Context, limit time.Duration, after After) (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(ctx)
 	expired := after(limit)
 	go func() {

@@ -6,8 +6,11 @@ import "slices"
 type Status string
 
 const (
-	Found     Status = "found"
-	None      Status = "none"
+	// Found means that one code is the OTP.
+	Found Status = "found"
+	// None means that the Message has no code, or none that can be told from its words.
+	None Status = "none"
+	// Ambiguous means that several codes can be the OTP.
 	Ambiguous Status = "ambiguous"
 )
 
@@ -35,10 +38,12 @@ func FindOTP(m Message, pattern *Pattern) OTP {
 // candidates are different values in the order they were added.
 type candidates []string
 
-func (c *candidates) add(value string) {
-	if len(*c) < maxCandidates && !slices.Contains(*c, value) {
-		*c = append(*c, value)
+// with returns the candidates with value added, unless it is among them already.
+func (c candidates) with(value string) candidates {
+	if len(c) >= maxCandidates || slices.Contains(c, value) {
+		return c
 	}
+	return append(c, value)
 }
 
 // result returns the OTP when all candidates are equally likely.

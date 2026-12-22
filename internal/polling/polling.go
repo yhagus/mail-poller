@@ -11,7 +11,9 @@ import (
 
 	"github.com/yhagus/mail-poller/internal/clock"
 	"github.com/yhagus/mail-poller/internal/config"
+	"github.com/yhagus/mail-poller/internal/mailbox"
 	"github.com/yhagus/mail-poller/internal/provider"
+	"github.com/yhagus/mail-poller/internal/store"
 )
 
 // The limits of a Poll, and what it uses unless told otherwise.
@@ -22,12 +24,6 @@ const (
 	MinInterval     = 1 * time.Second
 	MaxInterval     = MaxTimeout
 )
-
-// checkLimit is how long one check may take from signing in to reading the Message. The
-// last check of a Poll starts when its timeout ends, so a Poll can take this much longer
-// than its timeout, and at most 150 seconds. The read timeout of a reverse proxy in front
-// of the service has to be longer than that.
-const checkLimit = 30 * time.Second
 
 // ErrBookmarkInvalid means that a new Bookmark has to be taken: this one was changed, is
 // for another Mailbox, or is from before its folder was replaced.
@@ -43,26 +39,20 @@ func (e *TimeoutError) Error() string {
 	return fmt.Sprintf("no Message matched in time, and %d didn't match", e.RejectedMessages)
 }
 
-// Mailboxes signs in to Mailboxes.
-type Mailboxes interface {
-	// Connect signs in to the Mailbox with this ID. The caller must Close the session.
-	Connect(ctx context.Context, mailboxID string) (provider.Session, error)
-}
-
 // Poller takes Bookmarks and Polls. It is safe for concurrent use.
 //
-// Its methods return the errors of package provider and those of Mailboxes as they are,
-// and the error of a ctx that ended first.
+// Its methods return the errors of package provider and of mailbox.Registry as they
+// are, and the error of a ctx that ended first.
 type Poller struct {
-	mailboxes Mailboxes
+	mailboxes *mailbox.Registry
 	bookmarks bookmarkSealer
 	now       func() time.Time
-	after     func(time.Duration) <-chan time.Time
+	after     clock.After
 }
 
 // New returns a Poller. Bookmarks stay valid for as long as encryptionKey is the same.
-// now and after are the clock it waits by, as time.Now and time.After are.
-func New(mailboxes Mailboxes, encryptionKey config.Secret, now func() time.Time, after func(time.Duration) <-chan time.Time) (*Poller, error) {
+// now and after are the clock it waits by.
+func New(mailboxes *mailbox.Registry, encryptionKey config.Secret, now func() time.Time, after clock.After) (*Poller, error) {
 	bookmarks, err := newBookmarkSealer(encryptionKey)
 	if err != nil {
 		return nil, err
@@ -72,26 +62,19 @@ func New(mailboxes Mailboxes, encryptionKey config.Secret, now func() time.Time,
 
 // TakeBookmark returns a Bookmark for the current position in a folder of the Mailbox
 // with this ID.
-func (p *Poller) TakeBookmark(ctx context.Context, mailboxID, folder string) (string, error) {
-	limited, cancel := clock.WithTimeout(ctx, checkLimit, p.after)
-	defer cancel()
-	position, err := p.currentPosition(limited, mailboxID, folder)
-	switch {
-	case err == nil:
-		return p.bookmarks.seal(mailboxID, folder, position), nil
-	case ctx.Err() == nil && limited.Err() != nil:
-		return "", provider.ErrUnreachable
-	}
-	return "", err
-}
-
-func (p *Poller) currentPosition(ctx context.Context, mailboxID, folder string) (provider.Position, error) {
-	session, err := p.mailboxes.Connect(ctx, mailboxID)
+func (p *Poller) TakeBookmark(ctx context.Context, mailboxID store.MailboxID, folder string) (string, error) {
+	position, err := mailbox.WithinReadLimit(ctx, p.after, func(ctx context.Context) (provider.Position, error) {
+		session, err := p.mailboxes.SignIn(ctx, mailboxID)
+		if err != nil {
+			return provider.Position{}, err
+		}
+		defer session.Close()
+		return session.Position(ctx, folder)
+	})
 	if err != nil {
-		return provider.Position{}, err
+		return "", err
 	}
-	defer session.Close()
-	return session.Position(ctx, folder)
+	return p.bookmarks.seal(mailboxID, folder, position), nil
 }
 
 // Filter selects Messages. A field that is empty matches every Message.
@@ -134,23 +117,27 @@ type Request struct {
 // timeout ends. A check that can't reach the mail server doesn't end the Poll unless it
 // is the last one.
 //
+// The last check starts when the timeout ends, so a Poll can take mailbox.ReadLimit
+// longer than its timeout, and at most 150 seconds. The read timeout of a reverse proxy in
+// front of the service has to be longer than that.
+//
 // It returns ErrBookmarkInvalid, and a *TimeoutError when nothing matched in time.
-func (p *Poller) Poll(ctx context.Context, mailboxID string, req Request) (provider.Message, error) {
+func (p *Poller) Poll(ctx context.Context, mailboxID store.MailboxID, req Request) (provider.Message, error) {
 	folder, position, err := p.bookmarks.open(mailboxID, req.Bookmark)
 	if err != nil {
 		return provider.Message{}, err
 	}
-	run := &run{mailboxes: p.mailboxes, mailboxID: mailboxID, folder: folder, position: position, filter: req.Filter}
-	defer run.disconnect()
+	run := &run{session: p.mailboxes.Session(mailboxID), folder: folder, position: position, filter: req.Filter}
+	defer run.session.Close()
 
 	deadline := p.now().Add(req.Timeout)
-	limited, cancel := clock.WithTimeout(ctx, req.Timeout+checkLimit, p.after)
+	limited, cancel := clock.WithTimeout(ctx, req.Timeout+mailbox.ReadLimit, p.after)
 	defer cancel()
 	for {
 		isLast := !p.now().Before(deadline)
 		found, err := run.check(limited)
 		switch {
-		case found != nil:
+		case err == nil && found != nil:
 			return *found, nil
 		case ctx.Err() != nil:
 			return provider.Message{}, ctx.Err()
@@ -182,57 +169,28 @@ func (p *Poller) wait(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// run is the state of one Poll. It has at most one session at a time.
+// run is the state of one Poll.
 type run struct {
-	mailboxes Mailboxes
-	mailboxID string
-	folder    string
-	filter    Filter
+	session *mailbox.Session
+	folder  string
+	filter  Filter
 
-	session  provider.Session  // Nil while there is no connection.
 	position provider.Position // Every Message up to here has been looked at.
 	rejected int
 }
 
 // check looks at the Messages that no earlier check has seen, and returns the first that
 // matches, or nil.
-//
-// A connection that breaks says little about the server, least of all when nobody has
-// used it since the last check. So this replaces it once before it gives up.
-func (r *run) check(ctx context.Context) (*provider.Message, error) {
-	if err := r.connect(ctx); err != nil {
-		return nil, err
-	}
-	found, err := r.readNew(ctx)
-	if !errors.Is(err, provider.ErrUnreachable) {
-		return found, err
-	}
-	r.disconnect()
-	if err := r.connect(ctx); err != nil {
-		return nil, err
-	}
-	found, err = r.readNew(ctx)
-	if err != nil {
-		r.disconnect()
-	}
+func (r *run) check(ctx context.Context) (found *provider.Message, err error) {
+	err = r.session.Read(ctx, func(session provider.Session) (err error) {
+		found, err = r.readNew(ctx, session)
+		return err
+	})
 	return found, err
 }
 
-// connect signs in unless the last check left a connection.
-func (r *run) connect(ctx context.Context) error {
-	if r.session != nil {
-		return nil
-	}
-	session, err := r.mailboxes.Connect(ctx, r.mailboxID)
-	if err != nil {
-		return err
-	}
-	r.session = session
-	return nil
-}
-
-func (r *run) readNew(ctx context.Context) (*provider.Message, error) {
-	headers, err := r.session.HeadersAfter(ctx, r.folder, r.position)
+func (r *run) readNew(ctx context.Context, session provider.Session) (*provider.Message, error) {
+	headers, err := session.HeadersAfter(ctx, r.folder, r.position)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +200,7 @@ func (r *run) readNew(ctx context.Context) (*provider.Message, error) {
 			r.position = header.Position
 			continue
 		}
-		found, err := r.session.Message(ctx, r.folder, header.Position)
+		found, err := session.Message(ctx, r.folder, header.Position)
 		if err == nil {
 			return &found, nil
 		}
@@ -252,11 +210,4 @@ func (r *run) readNew(ctx context.Context) (*provider.Message, error) {
 		r.position = header.Position // It was removed after its header was read.
 	}
 	return nil, nil
-}
-
-func (r *run) disconnect() {
-	if r.session != nil {
-		r.session.Close()
-		r.session = nil
-	}
 }

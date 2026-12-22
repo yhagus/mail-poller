@@ -129,7 +129,7 @@ func TestDeliversMessagesFromStandardInput(t *testing.T) {
 			t.Fatalf("answer for %q = %+v, want it delivered", folder, got)
 		}
 	}
-	const email = "From: noreply@shop.example\nSubject: Kode\n\nKode 482913\n"
+	const raw = "From: noreply@shop.example\nSubject: Kode\n\nKode 482913\n"
 	text := func(folder string) string {
 		t.Helper()
 		page, err := session.Page(t.Context(), folder, nil, 1)
@@ -144,19 +144,19 @@ func TestDeliversMessagesFromStandardInput(t *testing.T) {
 	}
 
 	for folder, message := range map[string]string{
-		"inbox":           email,
-		"Junk":            strings.ReplaceAll(email, "\n", "\r\n"),
-		"Work/Kode & é":   email,
-		"INBOX/Promotion": email,
+		"inbox":           raw,
+		"Junk":            strings.ReplaceAll(raw, "\n", "\r\n"),
+		"Work/Kode & é":   raw,
+		"INBOX/Promotion": raw,
 	} {
 		deliver(folder, message)
 		if got := text(folder); got != "Kode 482913\n" {
-			t.Errorf("text in %q = %q, want that of the email", folder, got)
+			t.Errorf("text in %q = %q, want that of the Message", folder, got)
 		}
 	}
-	deliver("Junk", email) // The folder is there already.
+	deliver("Junk", raw) // The folder is there already.
 	long := strings.Repeat("0123456789abcdef\n", 1<<16)
-	deliver("Junk", email+long)
+	deliver("Junk", raw+long)
 	if got := text("Junk"); got != "Kode 482913\n"+long {
 		t.Errorf("a long Message has %d bytes of text, want %d", len(got), len("Kode 482913\n"+long))
 	}

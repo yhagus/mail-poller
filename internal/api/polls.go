@@ -25,7 +25,7 @@ const (
 )
 
 // takeBookmark returns a Bookmark for the current position in a folder.
-func (a *API) takeBookmark(w http.ResponseWriter, r *http.Request, _ store.Client, m store.Mailbox) error {
+func (a *API) takeBookmark(w http.ResponseWriter, r *http.Request, m store.Mailbox) error {
 	var fields struct {
 		Folder *string `json:"folder"`
 	}
@@ -165,7 +165,7 @@ func validFilter(value *string) bool {
 }
 
 // validHostName reports whether name can be the host in a URL. It accepts IPv4 addresses,
-// and letters outside ASCII.
+// and letters outside ASCII, which validHost doesn't.
 func validHostName(name string) bool {
 	name = strings.TrimSuffix(name, ".")
 	if len(name) > maxHostNameLength {
@@ -190,7 +190,7 @@ func invalidFilter(field string) *apiError {
 }
 
 // poll waits for a matching Message newer than a Bookmark.
-func (a *API) poll(w http.ResponseWriter, r *http.Request, _ store.Client, m store.Mailbox) error {
+func (a *API) poll(w http.ResponseWriter, r *http.Request, m store.Mailbox) error {
 	var fields pollFields
 	if err := readJSON(w, r, &fields); err != nil {
 		return err

@@ -98,7 +98,7 @@ func (p *Pattern) find(m Message) OTP {
 				continue
 			}
 			if value := text[start:end]; strings.TrimSpace(value) != "" {
-				found.add(value)
+				found = found.with(value)
 			}
 		}
 	}

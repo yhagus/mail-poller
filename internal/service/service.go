@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yhagus/mail-poller/internal/api"
+	"github.com/yhagus/mail-poller/internal/clock"
 	"github.com/yhagus/mail-poller/internal/config"
 	"github.com/yhagus/mail-poller/internal/dashboard"
 	"github.com/yhagus/mail-poller/internal/mailbox"
@@ -34,8 +35,8 @@ type Options struct {
 	Logger *slog.Logger
 	// Now is the clock behind every stored time and every expiry.
 	Now func() time.Time
-	// After waits on the same clock, as time.After does.
-	After func(time.Duration) <-chan time.Time
+	// After waits on the same clock.
+	After clock.After
 }
 
 // Service is a running service.
@@ -71,14 +72,18 @@ func Start(ctx context.Context, cfg config.Config, opts Options) (*Service, erro
 	if err != nil {
 		return nil, errors.Join(err, dataStore.Close())
 	}
+	fail := func(err error) (*Service, error) {
+		mailboxes.Close(ctx)
+		return nil, errors.Join(err, dataStore.Close())
+	}
 	poller, err := polling.New(mailboxes, cfg.EncryptionKey, opts.Now, opts.After)
 	if err != nil {
-		return nil, errors.Join(err, dataStore.Close())
+		return fail(err)
 	}
 	var listen net.ListenConfig
 	listener, err := listen.Listen(ctx, "tcp", cfg.ListenAddr)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("start listening: %w", err), dataStore.Close())
+		return fail(fmt.Errorf("start listening: %w", err))
 	}
 
 	reader := reading.New(mailboxes, opts.After)

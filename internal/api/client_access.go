@@ -42,7 +42,7 @@ func (a *API) clientAction(action string, next func(http.ResponseWriter, *http.R
 // clientMailboxAction is clientAction for an endpoint on one Mailbox, which it finds by
 // the name in the path. A Mailbox that the Client can't use gets the same error as one
 // that doesn't exist. Only the Activity log tells them apart, by naming the first.
-func (a *API) clientMailboxAction(action string, next func(http.ResponseWriter, *http.Request, store.Client, store.Mailbox) error) handler {
+func (a *API) clientMailboxAction(action string, next func(http.ResponseWriter, *http.Request, store.Mailbox) error) handler {
 	return a.clientAction(action, func(w http.ResponseWriter, r *http.Request, c store.Client) error {
 		m, err := a.store.MailboxByName(r.Context(), r.PathValue("name"))
 		if err != nil {
@@ -57,7 +57,7 @@ func (a *API) clientMailboxAction(action string, next func(http.ResponseWriter, 
 		if !usable {
 			return errMailboxNotFound
 		}
-		return next(w, r, c, m)
+		return next(w, r, m)
 	})
 }
 
@@ -73,7 +73,7 @@ func (a *API) authenticateClient(r *http.Request) (store.Client, error) {
 	if !ok {
 		return store.Client{}, errClientUnauthorized
 	}
-	c, err := a.store.Client(r.Context(), clientID)
+	c, err := a.store.Client(r.Context(), store.ClientID(clientID))
 	switch {
 	case err == nil:
 		activityOf(r).setClient(c.ID, c.Name)
@@ -104,7 +104,7 @@ func (a *API) authenticateClient(r *http.Request) (store.Client, error) {
 // saveLastUse saves that c is used now, unless the saved time is recent enough. A
 // failure goes to the console only, because it is no reason to refuse the request.
 func (a *API) saveLastUse(ctx context.Context, c store.Client) {
-	now := a.storedNow()
+	now := store.Timestamp(a.now())
 	if now.Sub(c.LastUsedAt) < lastUsedPrecision {
 		return
 	}

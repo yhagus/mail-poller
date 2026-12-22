@@ -8,7 +8,7 @@ import (
 	"golang.org/x/net/html"
 )
 
-// HTMLText returns the text in HTML that a reader sees, for a Message without plain text.
+// htmlText returns the text in HTML that a reader sees, for a Message without plain text.
 //
 // Block elements, such as paragraphs and table rows, are separated by a blank line, the
 // cells of a table row by a tab, and <br> ends a line. Inline elements separate nothing:
@@ -19,7 +19,7 @@ import (
 // a "hidden" attribute, or "display:none" or "visibility:hidden" in a "style" attribute.
 // That covers most preheaders, the hidden first lines that mail apps show in a list of
 // Messages. Style sheets aren't applied.
-func HTMLText(source string) string {
+func htmlText(source string) string {
 	return readHTML(source).text
 }
 
