@@ -20,13 +20,20 @@ const columns: TableColumn<ActivityEntry>[] = [
 ]
 
 function whoActed({ actor, client }: ActivityEntry): string {
-  return client?.name ?? actor
+  return actor === 'client' && client ? nameClient(client) : actor
 }
 
-function describeFilters({ filters }: ActivityEntry): string {
-  return Object.entries(filters ?? {})
+/** Adds the client ID, because two Clients can have the same name. */
+function nameClient({ name, clientId }: NonNullable<ActivityEntry['client']>): string {
+  return `${name} (${clientId})`
+}
+
+/** Names the Client that the administrator acted on, and the filters that were used. */
+function describeAction({ actor, client, filters }: ActivityEntry): string {
+  const usedFilters = Object.entries(filters ?? {})
     .map(([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
-    .join(', ')
+  const changedClient = actor !== 'client' && client ? [`Client: ${nameClient(client)}`] : []
+  return [...changedClient, ...usedFilters].join(', ')
 }
 
 function describeHiddenColumns(entry: ActivityEntry): string {
@@ -61,17 +68,19 @@ function describeHiddenColumns(entry: ActivityEntry): string {
         />
       </div>
       <p
-        v-if="entry.filters"
+        v-if="describeAction(entry)"
         class="text-xs wrap-anywhere"
       >
-        {{ describeFilters(entry) }}
+        {{ describeAction(entry) }}
       </p>
       <p class="text-xs wrap-anywhere xl:hidden">
         {{ describeHiddenColumns(entry) }}
       </p>
     </template>
     <template #who-cell="{ row: { original: entry } }">
-      <span :title="entry.client?.clientId">{{ whoActed(entry) }}</span>
+      <div class="min-w-32 wrap-anywhere">
+        {{ whoActed(entry) }}
+      </div>
     </template>
     <template #outcome-cell="{ row: { original: entry } }">
       <ActivityOutcome

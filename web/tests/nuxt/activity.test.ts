@@ -51,11 +51,25 @@ describe('the Activity log page', () => {
 
     const row = await screen.findByRole('row', { name: /brand_new_action/ })
     expect(row).toHaveTextContent('2 Jan 2026, 10:04:05')
-    expect(row).toHaveTextContent('Checkout tests')
+    expect(row).toHaveTextContent('Checkout tests (cl_1)')
     expect(row).toHaveTextContent('recipient: buyer@example.com, timeoutSeconds: 30')
     expect(row).toHaveTextContent('orders')
     expect(row).toHaveTextContent('brand_new_code')
     expect(row).toHaveTextContent('12.3 s')
+  })
+
+  it('tells the administrator from the Client they changed', async () => {
+    answerActivity.mockImplementation(() => pageOf([{
+      ...entry,
+      actor: 'administrator',
+      client: { clientId: 'cl_1', name: 'Checkout tests' },
+      action: 'client_revoke',
+    }]))
+
+    await renderSuspended(App, { route: '/activity' })
+
+    expect(await screen.findByRole('cell', { name: 'administrator' })).toBeVisible()
+    expect(screen.getByText('Client: Checkout tests (cl_1)')).toBeVisible()
   })
 
   it('takes the filters from the address', async () => {

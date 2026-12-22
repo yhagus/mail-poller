@@ -5,7 +5,9 @@ export type ActivityEntry = {
   id: number
   /** When the action ended, in UTC. */
   time: string
+  /** `administrator` or `client`. */
   actor: string
+  /** The Client that acted, or the one that the administrator acted on. */
   client: { clientId: string, name: string } | null
   action: string
   mailbox: string | null
