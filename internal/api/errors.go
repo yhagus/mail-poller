@@ -1,0 +1,83 @@
+package api
+
+import (
+	"math"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+// apiError is an error the caller is meant to see. Codes are part of the API
+// contract and never change. Messages may.
+type apiError struct {
+	status  int
+	code    string
+	message string
+	details any // Left out of the response when nil.
+	// retryAfter fills the Retry-After header when it isn't 0.
+	retryAfter time.Duration
+}
+
+func (e *apiError) Error() string {
+	return e.code + ": " + e.message
+}
+
+var (
+	errNotFound = &apiError{
+		status:  http.StatusNotFound,
+		code:    "not_found",
+		message: "There is no such API endpoint.",
+	}
+	errMethodNotAllowed = &apiError{
+		status:  http.StatusMethodNotAllowed,
+		code:    "method_not_allowed",
+		message: "This endpoint doesn't support that method. The Allow header lists the ones it does.",
+	}
+	errInternal = &apiError{
+		status:  http.StatusInternalServerError,
+		code:    "internal_error",
+		message: "Something went wrong in the service. Its log has the cause.",
+	}
+)
+
+// invalidRequest reports a request the caller has to change.
+func invalidRequest(message string) *apiError {
+	return &apiError{status: http.StatusBadRequest, code: "invalid_request", message: message}
+}
+
+// invalidField reports the one field that is missing or wrong.
+func invalidField(field, message string) *apiError {
+	err := invalidRequest(message)
+	err.details = map[string]string{"field": field}
+	return err
+}
+
+// unauthorized reports missing or wrong credentials.
+func unauthorized(message string) *apiError {
+	return &apiError{status: http.StatusUnauthorized, code: "unauthorized", message: message}
+}
+
+// rateLimited reports a source that has to wait before it tries again.
+func rateLimited(wait time.Duration) *apiError {
+	return &apiError{
+		status:     http.StatusTooManyRequests,
+		code:       "rate_limited",
+		message:    "Too many failed attempts from this address. Wait for the time in the Retry-After header.",
+		retryAfter: wait,
+	}
+}
+
+func writeError(w http.ResponseWriter, err *apiError) {
+	type errorBody struct {
+		Code    string `json:"code"`
+		Message string `json:"message"`
+		Details any    `json:"details,omitempty"`
+	}
+	if err.retryAfter > 0 {
+		seconds := math.Ceil(err.retryAfter.Seconds())
+		w.Header().Set("Retry-After", strconv.Itoa(int(seconds)))
+	}
+	writeJSON(w, err.status, map[string]errorBody{
+		"error": {Code: err.code, Message: err.message, Details: err.details},
+	})
+}

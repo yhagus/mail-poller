@@ -1,0 +1,268 @@
+package service_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"maps"
+	"net/http"
+	"net/http/cookiejar"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/yhagus/mail-poller/internal/config"
+	"github.com/yhagus/mail-poller/internal/service"
+)
+
+// Invented secrets, used only by these tests.
+const (
+	testPassword      = "correct-horse-battery"
+	testEncryptionKey = "dGVzdC1vbmx5LWtleS0wMTIzNDU2Nzg5YWJjZGVmISE=" // 32 bytes
+)
+
+// testService is the real service, listening on a loopback port with its own
+// SQLite file and a clock that moves only when the test advances it.
+type testService struct {
+	t        *testing.T
+	clock    *testClock
+	dataPath string
+	env      map[string]string
+	running  *service.Service
+}
+
+// startService starts the service with valid settings, changed by env, and
+// stops it when the test ends. An empty value in env unsets that setting.
+func startService(t *testing.T, env map[string]string) *testService {
+	t.Helper()
+	dataPath := filepath.Join(t.TempDir(), "mail-poller.db")
+	s := &testService{
+		t:        t,
+		clock:    &testClock{now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)},
+		dataPath: dataPath,
+		env:      testEnv(dataPath, env),
+	}
+	s.start()
+	t.Cleanup(s.stop)
+	return s
+}
+
+// restart stops the service and starts it again on the same data file. Clients
+// made before the restart keep their cookies and talk to the new instance.
+func (s *testService) restart() {
+	s.t.Helper()
+	s.stop()
+	s.start()
+}
+
+func (s *testService) start() {
+	s.t.Helper()
+	running, err := startWithEnv(s.t, s.env, s.clock.Now)
+	if err != nil {
+		s.t.Fatalf("start service: %v", err)
+	}
+	s.running = running
+}
+
+func (s *testService) stop() {
+	if s.running == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := s.running.Shutdown(ctx); err != nil {
+		s.t.Errorf("stop service: %v", err)
+	}
+	s.running = nil
+}
+
+// testEnv returns valid settings with overrides applied on top.
+func testEnv(dataPath string, overrides map[string]string) map[string]string {
+	env := map[string]string{
+		"MAIL_POLLER_ADMIN_PASSWORD": testPassword,
+		"MAIL_POLLER_ENCRYPTION_KEY": testEncryptionKey,
+		"MAIL_POLLER_LISTEN_ADDR":    "127.0.0.1:0",
+		"MAIL_POLLER_DATA_PATH":      dataPath,
+	}
+	maps.Copy(env, overrides)
+	return env
+}
+
+// startWithEnv starts the service the way main does, reading settings from env.
+func startWithEnv(t *testing.T, env map[string]string, now func() time.Time) (*service.Service, error) {
+	cfg, err := config.Load(func(name string) string { return env[name] })
+	if err != nil {
+		return nil, err
+	}
+	logger := slog.New(slog.NewTextHandler(t.Output(), nil))
+	return service.Start(t.Context(), cfg, service.Options{Logger: logger, Now: now})
+}
+
+// startError starts the service with settings it should refuse and returns the
+// error an operator would see.
+func startError(t *testing.T, env map[string]string) string {
+	t.Helper()
+	env = testEnv(filepath.Join(t.TempDir(), "mail-poller.db"), env)
+	running, err := startWithEnv(t, env, time.Now)
+	if err == nil {
+		if err := running.Shutdown(t.Context()); err != nil {
+			t.Errorf("stop service: %v", err)
+		}
+		t.Fatal("service started, want it to refuse")
+	}
+	return err.Error()
+}
+
+// testClock is a clock that moves only when advanced.
+type testClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *testClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// testClient calls the API and keeps cookies between requests, as a browser does.
+type testClient struct {
+	service *testService
+	http    *http.Client
+}
+
+// client returns a caller with no session.
+func (s *testService) client() *testClient {
+	s.t.Helper()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		s.t.Fatalf("create cookie jar: %v", err)
+	}
+	return &testClient{service: s, http: &http.Client{Jar: jar, Timeout: 10 * time.Second}}
+}
+
+// request sends body as JSON, or no body when it is nil. Each edit can change
+// the request before it is sent, for example to add a header.
+func (c *testClient) request(method, path string, body any, edits ...func(*http.Request)) response {
+	t := c.service.t
+	t.Helper()
+
+	var payload io.Reader
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			t.Fatalf("encode request body: %v", err)
+		}
+		payload = bytes.NewReader(encoded)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), method, "http://"+c.service.running.Addr()+path, payload)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for _, edit := range edits {
+		edit(req)
+	}
+
+	res, err := c.http.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer res.Body.Close()
+	content, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatalf("%s %s: read response: %v", method, path, err)
+	}
+	return response{
+		t:       t,
+		request: method + " " + path,
+		status:  res.StatusCode,
+		header:  res.Header,
+		cookies: res.Cookies(),
+		body:    content,
+	}
+}
+
+// response is an API response with its body already read.
+type response struct {
+	t       *testing.T
+	request string
+	status  int
+	header  http.Header
+	cookies []*http.Cookie
+	body    []byte
+}
+
+func (r response) wantStatus(status int) {
+	r.t.Helper()
+	if r.status != status {
+		r.t.Fatalf("%s: status = %d, want %d; body: %s", r.request, r.status, status, r.body)
+	}
+}
+
+// decode reads the JSON body into target.
+func (r response) decode(target any) {
+	r.t.Helper()
+	if got := r.header.Get("Content-Type"); got != "application/json" {
+		r.t.Errorf("%s: Content-Type = %q, want application/json", r.request, got)
+	}
+	if err := json.Unmarshal(r.body, target); err != nil {
+		r.t.Fatalf("%s: decode %q: %v", r.request, r.body, err)
+	}
+}
+
+// wantError checks the status, the shared error shape and the stable code, and
+// returns the details, nil when there are none.
+func (r response) wantError(status int, code string) map[string]any {
+	r.t.Helper()
+	r.wantStatus(status)
+	var got struct {
+		Error struct {
+			Code    string         `json:"code"`
+			Message string         `json:"message"`
+			Details map[string]any `json:"details"`
+		} `json:"error"`
+	}
+	r.decode(&got)
+	if got.Error.Code != code {
+		r.t.Errorf("%s: error code = %q, want %q", r.request, got.Error.Code, code)
+	}
+	if got.Error.Message == "" {
+		r.t.Errorf("%s: error message is empty", r.request)
+	}
+	return got.Error.Details
+}
+
+// sessionCookie returns the session cookie the response sets.
+func (r response) sessionCookie() *http.Cookie {
+	r.t.Helper()
+	if len(r.cookies) != 1 || r.cookies[0].Name != "mail_poller_session" {
+		r.t.Fatalf("%s: cookies = %v, want only mail_poller_session", r.request, r.cookies)
+	}
+	return r.cookies[0]
+}
+
+// signIn tries password at the sign-in endpoint.
+func (c *testClient) signIn(password string, edits ...func(*http.Request)) response {
+	c.service.t.Helper()
+	return c.request("POST", "/api/v1/admin/session", map[string]string{"password": password}, edits...)
+}
+
+// administrator returns a client that is already signed in.
+func (s *testService) administrator() *testClient {
+	s.t.Helper()
+	c := s.client()
+	c.signIn(testPassword).wantStatus(http.StatusOK)
+	return c
+}
