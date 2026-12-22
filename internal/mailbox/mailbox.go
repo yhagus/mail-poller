@@ -31,8 +31,8 @@ type Registry struct {
 	cutOffLogins context.CancelFunc
 
 	mu sync.Mutex
-	// turns has an entry for every Mailbox that has had to log in alone since startup.
-	// They are few and small, so those of deleted Mailboxes stay.
+	// turns has an entry for every Mailbox that was signed in to since startup. They are
+	// few and small, so those of deleted Mailboxes stay.
 	turns map[string]*turn
 }
 

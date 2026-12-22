@@ -3,35 +3,32 @@ package mailbox
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 
 	"github.com/yhagus/mail-poller/internal/provider"
 	"github.com/yhagus/mail-poller/internal/store"
 )
 
+// errSettingsChanged means that a connection was made with settings that have been
+// edited since.
+var errSettingsChanged = errors.New("the Mailbox was edited during the login")
+
 // Connect signs in to the Mailbox with this ID. The caller must Close the session.
 //
 // It never tries credentials that the mail server has rejected: until the password is
-// replaced or Test succeeds, it returns provider.ErrLoginRejected without connecting.
-// Its other errors are those of package provider, ErrPasswordUnreadable and
-// store.ErrNotFound.
+// replaced or Test succeeds, it returns provider.ErrLoginRejected. Its other errors are
+// those of package provider, ErrPasswordUnreadable and store.ErrNotFound.
 //
 // When ctx ends, it returns at once. A login that has started by then still runs to its
 // answer in the background, because a rejection has to be recorded.
 func (r *Registry) Connect(ctx context.Context, id string) (provider.Session, error) {
-	m, err := r.store.Mailbox(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	if m.LoginStatus == store.LoginOK {
-		return r.inBackground(ctx, func() (provider.Session, error) { return r.login(ctx, m) })
-	}
-	return r.loginInTurn(ctx, id, false)
+	return r.signIn(ctx, id, false)
 }
 
 // Test signs in to the Mailbox with this ID, also when its login is marked as
 // rejected, and signs out again. It returns the same errors as Connect.
 func (r *Registry) Test(ctx context.Context, id string) error {
-	session, err := r.loginInTurn(ctx, id, true)
+	session, err := r.signIn(ctx, id, true)
 	if err != nil {
 		return err
 	}
@@ -74,61 +71,106 @@ func (r *Registry) inBackground(ctx context.Context, login func() (provider.Sess
 	}
 }
 
-// loginInTurn logs in while no other call does so for the same Mailbox. Parallel
-// requests would otherwise repeat a wrong password until the mail server locks the
-// account. A call that had to wait shares the failure of the login it waited for.
-//
-// The turn lasts until the login has its answer, also when the caller has left.
-func (r *Registry) loginInTurn(ctx context.Context, id string, evenIfRejected bool) (provider.Session, error) {
-	turn := r.turn(id)
-	waited, err := turn.take(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return r.inBackground(ctx, func() (provider.Session, error) {
-		defer turn.end()
+// attempt is one call to Connect or Test.
+type attempt struct {
+	mailboxID string
+	// isTest makes it try credentials that the mail server has rejected.
+	isTest bool
+	turn   *turn
+	// endedBefore is how many logins to the Mailbox had ended when the call began.
+	endedBefore int64
+}
 
-		m, err := r.store.Mailbox(ctx, id) // Read only now, because the last login may have changed it.
+// signIn reaches the mail server and then logs in. Any number of calls can reach the
+// server at once, but the logins to one Mailbox take turns. Parallel requests would
+// otherwise all send a password that has stopped working, until the mail server locks
+// the account.
+func (r *Registry) signIn(ctx context.Context, id string, isTest bool) (provider.Session, error) {
+	turn := r.turn(id)
+	call := attempt{mailboxID: id, isTest: isTest, turn: turn, endedBefore: turn.ended.Load()}
+	for {
+		m, err := r.mailboxFor(ctx, call)
 		if err != nil {
 			return nil, err
 		}
-		if m.LoginStatus == store.LoginRejected && !evenIfRejected {
-			return nil, provider.ErrLoginRejected
+		connection, err := r.reach(ctx, m)
+		if err != nil {
+			return nil, err
 		}
-		if waited && turn.failure != nil && turn.settingsVersion == m.SettingsVersion {
-			return nil, turn.failure
+		session, err := r.loginInTurn(ctx, call, connection, m.SettingsVersion)
+		if !errors.Is(err, errSettingsChanged) {
+			return session, err
 		}
+	}
+}
 
-		session, err := r.login(ctx, m)
-		turn.settingsVersion, turn.failure = m.SettingsVersion, err
-		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
-			turn.failure = nil // This caller left, which says nothing about the Mailbox.
-		}
+// mailboxFor returns the Mailbox that call is about, or provider.ErrLoginRejected when
+// call may not try its credentials.
+func (r *Registry) mailboxFor(ctx context.Context, call attempt) (store.Mailbox, error) {
+	m, err := r.store.Mailbox(ctx, call.mailboxID)
+	if err != nil {
+		return store.Mailbox{}, err
+	}
+	if m.LoginStatus == store.LoginRejected && !call.isTest {
+		return store.Mailbox{}, provider.ErrLoginRejected
+	}
+	return m, nil
+}
+
+// loginInTurn waits until no other login to the Mailbox runs, and logs in over
+// connection unless something that happened meanwhile speaks against it. It returns
+// errSettingsChanged when connection was made with older settings than the current ones.
+//
+// The turn lasts until the login has its answer, also when the caller has left.
+func (r *Registry) loginInTurn(ctx context.Context, call attempt, connection provider.Connection, settingsVersion int64) (provider.Session, error) {
+	if err := call.turn.take(ctx); err != nil {
+		connection.Close()
+		return nil, err
+	}
+	m, err := r.mailboxFor(ctx, call) // Read again, because the last login may have changed it.
+	switch {
+	case err != nil:
+	case m.SettingsVersion != settingsVersion:
+		err = errSettingsChanged
+	case call.isTest:
+		// Requests learn of a rejection from the login status, and tests don't look at that.
+		err = call.turn.failureAfter(call.endedBefore, settingsVersion)
+	}
+	if err != nil {
+		call.turn.end()
+		connection.Close()
+		return nil, err
+	}
+	return r.inBackground(ctx, func() (provider.Session, error) {
+		defer call.turn.end()
+		session, err := r.login(ctx, connection, m)
+		call.turn.record(settingsVersion, err)
 		return session, err
 	})
 }
 
-// login logs in with the settings in m and saves the new login status. The status is
-// saved for those settings only, so it never marks a password that was replaced
-// meanwhile.
-//
-// ctx can end it only until the credentials are sent. After that the answer counts,
-// whether or not the caller waits for it.
-func (r *Registry) login(ctx context.Context, m store.Mailbox) (provider.Session, error) {
+// reach connects to the mail server of m, without sending the credentials yet.
+func (r *Registry) reach(ctx context.Context, m store.Mailbox) (provider.Connection, error) {
 	password, err := r.passwords.decrypt(m.ID, m.EncryptedPassword)
 	if err != nil {
 		return nil, err
 	}
-	connection, err := r.provider.Connect(ctx, provider.Settings{
+	return r.provider.Connect(ctx, provider.Settings{
 		Host:     m.Host,
 		Port:     m.Port,
 		TLSMode:  provider.TLSMode(m.TLSMode),
 		Username: m.Username,
 		Password: password,
 	})
-	if err != nil {
-		return nil, err
-	}
+}
+
+// login sends the credentials over connection and saves the new login status. The status
+// is saved for the settings in m only, so it never marks a password that was replaced
+// meanwhile.
+//
+// The end of ctx doesn't end it: once the credentials are sent the answer counts, whether
+// or not the caller waits for it.
+func (r *Registry) login(ctx context.Context, connection provider.Connection, m store.Mailbox) (provider.Session, error) {
 	session, err := connection.Login(r.running)
 	if errors.Is(err, provider.ErrLoginRejected) {
 		if err := r.saveLoginStatus(ctx, m, store.LoginRejected); err != nil {
@@ -158,31 +200,43 @@ func (r *Registry) saveLoginStatus(ctx context.Context, m store.Mailbox, status 
 type turn struct {
 	// taken is full while a login runs. It is a channel so that waiting can end early.
 	taken chan struct{}
+	// ended counts the logins so far.
+	ended atomic.Int64
 
-	// How the last login ended, and with which settings. Only the login that has the
-	// turn uses these.
+	// How the last login ended, and with which settings. Only the call that has the turn
+	// uses these. failure is nil when it succeeded.
 	failure         error
 	settingsVersion int64
 }
 
-// take waits until no other login runs, and reports whether it had to wait. After an
-// error there is no turn to end.
-func (t *turn) take(ctx context.Context) (waited bool, err error) {
+// take waits until no other login runs, or returns the error of ctx when that ends
+// first. There is no turn to end then.
+func (t *turn) take(ctx context.Context) error {
 	select {
 	case t.taken <- struct{}{}:
-		return false, nil
-	default:
-	}
-	select {
-	case t.taken <- struct{}{}:
-		return true, nil
+		return nil
 	case <-ctx.Done():
-		return true, ctx.Err()
+		return ctx.Err()
 	}
 }
 
 func (t *turn) end() {
 	<-t.taken
+}
+
+// record keeps how a login with these settings ended. err is nil when it succeeded.
+func (t *turn) record(settingsVersion int64, err error) {
+	t.settingsVersion, t.failure = settingsVersion, err
+	t.ended.Add(1)
+}
+
+// failureAfter returns the failure of the last login, if that used these settings and
+// ended after the first endedBefore ones.
+func (t *turn) failureAfter(endedBefore, settingsVersion int64) error {
+	if t.ended.Load() == endedBefore || t.settingsVersion != settingsVersion {
+		return nil
+	}
+	return t.failure
 }
 
 // turn returns the one turn of the Mailbox with this ID.

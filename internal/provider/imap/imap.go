@@ -191,3 +191,8 @@ func (c *connection) Login(ctx context.Context) (provider.Session, error) {
 		return nil, provider.ErrUnreachable
 	})
 }
+
+// Close implements provider.Connection. The error is dropped as in session.Close.
+func (c *connection) Close() {
+	_ = c.client.Close()
+}
