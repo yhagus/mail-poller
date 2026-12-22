@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yhagus/mail-poller/internal/config"
+	"github.com/yhagus/mail-poller/internal/mailbox"
 	"github.com/yhagus/mail-poller/internal/ratelimit"
 	"github.com/yhagus/mail-poller/internal/store"
 )
@@ -22,23 +23,30 @@ import (
 type API struct {
 	mux            *http.ServeMux
 	store          *store.Store
+	mailboxes      *mailbox.Registry
 	logger         *slog.Logger
 	now            func() time.Time
 	adminPassword  config.Secret
 	trustedProxies []netip.Prefix
 	signInLimiter  *ratelimit.Limiter
+	// clientLimiter is apart from signInLimiter, so that a test suite with wrong
+	// credentials doesn't lock the administrator out from the same address.
+	clientLimiter *ratelimit.Limiter
 }
 
-// New returns the API on top of dataStore. now is the clock behind every expiry.
-func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger, now func() time.Time) *API {
+// New returns the API on top of dataStore and mailboxes, which must share that store.
+// now is the clock behind every expiry.
+func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry, logger *slog.Logger, now func() time.Time) *API {
 	a := &API{
 		mux:            http.NewServeMux(),
 		store:          dataStore,
+		mailboxes:      mailboxes,
 		logger:         logger,
 		now:            now,
 		adminPassword:  slices.Clone(cfg.AdminPassword),
 		trustedProxies: slices.Clone(cfg.TrustedProxies),
 		signInLimiter:  ratelimit.New(maxFailedSignIns, failedSignInWindow, now),
+		clientLimiter:  ratelimit.New(maxFailedClientRequests, failedClientRequestWindow, now),
 	}
 	a.route("/api/v1/health", methods{http.MethodGet: a.health})
 	a.route("/api/v1/admin/session", methods{
@@ -47,6 +55,34 @@ func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger, now fun
 		http.MethodDelete: a.adminAction("sign_out", a.signOut),
 	})
 	a.route("/api/v1/admin/activity", methods{http.MethodGet: a.requireSession(a.listActivity)})
+	a.route("/api/v1/admin/mailboxes", methods{
+		http.MethodGet:  a.adminAction("mailbox_list", a.listMailboxes),
+		http.MethodPost: a.adminAction("mailbox_create", a.createMailbox),
+	})
+	a.route("/api/v1/admin/mailboxes/{name}", methods{
+		http.MethodGet:    a.mailboxAction("mailbox_read", a.readMailbox),
+		http.MethodPatch:  a.mailboxAction("mailbox_update", a.updateMailbox),
+		http.MethodDelete: a.mailboxAction("mailbox_delete", a.deleteMailbox),
+	})
+	a.route("/api/v1/admin/mailboxes/{name}/connection-test", methods{
+		http.MethodPost: a.mailboxAction("mailbox_test", a.testMailbox),
+	})
+	a.route("/api/v1/admin/connection-test", methods{http.MethodPost: a.adminAction("mailbox_test", a.testSettings)})
+	a.route("/api/v1/admin/clients", methods{
+		http.MethodGet:  a.adminAction("client_list", a.listClients),
+		http.MethodPost: a.adminAction("client_create", a.createClient),
+	})
+	a.route("/api/v1/admin/clients/{clientId}", methods{
+		http.MethodGet:   a.adminClientAction("client_read", a.readClient),
+		http.MethodPatch: a.adminClientAction("client_update", a.updateClient),
+	})
+	a.route("/api/v1/admin/clients/{clientId}/secret", methods{
+		http.MethodPost: a.adminClientAction("client_secret_replace", a.replaceClientSecret),
+	})
+	a.route("/api/v1/admin/clients/{clientId}/revoke", methods{
+		http.MethodPost: a.adminClientAction("client_revoke", a.revokeClient),
+	})
+	a.route("/api/v1/mailboxes", methods{http.MethodGet: a.clientAction("mailbox_list", a.listClientMailboxes)})
 	a.mux.Handle("/", a.handle(notFound))
 	return a
 }
