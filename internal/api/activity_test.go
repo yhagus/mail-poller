@@ -46,7 +46,7 @@ func newRecordingAPI(t *testing.T, action handler) *recordingAPI {
 	})
 	a := &recordingAPI{t: t, clock: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
 	logger := slog.New(slog.NewTextHandler(&a.console, nil))
-	a.API = New(config.Config{AdminPassword: config.Secret(testPassword)}, dataStore, logger, func() time.Time { return a.clock })
+	a.API = New(config.Config{AdminPassword: config.Secret(testPassword)}, dataStore, nil, logger, func() time.Time { return a.clock })
 	a.route("/api/v1/test", methods{http.MethodPost: a.record(actorClient, "test", action)})
 	return a
 }

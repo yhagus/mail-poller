@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +12,10 @@ import (
 
 func TestStartRefusesInvalidSettings(t *testing.T) {
 	t.Parallel()
+	notPEM := filepath.Join(t.TempDir(), "authority.pem")
+	if err := os.WriteFile(notPEM, []byte("not a certificate"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	tests := map[string]struct {
 		env  map[string]string
 		want string
@@ -23,6 +28,8 @@ func TestStartRefusesInvalidSettings(t *testing.T) {
 		"listen address without port": {map[string]string{"MAIL_POLLER_LISTEN_ADDR": "127.0.0.1"}, "MAIL_POLLER_LISTEN_ADDR"},
 		"listen port out of range":    {map[string]string{"MAIL_POLLER_LISTEN_ADDR": "127.0.0.1:70000"}, "MAIL_POLLER_LISTEN_ADDR"},
 		"proxy not an address":        {map[string]string{"MAIL_POLLER_TRUSTED_PROXIES": "192.0.2.1, proxy.example.com"}, `"proxy.example.com"`},
+		"authority file missing":      {map[string]string{"MAIL_POLLER_CA_FILE": filepath.Join(t.TempDir(), "missing.pem")}, "MAIL_POLLER_CA_FILE"},
+		"authority file without one":  {map[string]string{"MAIL_POLLER_CA_FILE": notPEM}, "MAIL_POLLER_CA_FILE"},
 		"data folder missing":         {map[string]string{"MAIL_POLLER_DATA_PATH": filepath.Join(t.TempDir(), "missing", "mail-poller.db")}, "missing"},
 	}
 	for name, tt := range tests {

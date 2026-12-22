@@ -62,7 +62,7 @@ func (a *API) signIn(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if body.Password == "" {
-		return invalidField("password", `"password" is required.`)
+		return missingField("password")
 	}
 	correct, wait := a.signInLimiter.Try(a.sourceAddr(r), func() bool {
 		return equalSecrets([]byte(body.Password), a.adminPassword)
