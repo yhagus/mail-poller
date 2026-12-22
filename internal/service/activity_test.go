@@ -181,8 +181,8 @@ func TestActivityLogAndConsoleHoldNoSecrets(t *testing.T) {
 	}
 }
 
-// seedActivity adds entries to the data file of the running service, for actions
-// the service doesn't have yet. The oldest comes first.
+// seedActivity adds entries to the data file of the running service, so that a test can
+// choose everything in them. The oldest comes first.
 func (s *testService) seedActivity(entries ...store.ActivityEntry) {
 	s.t.Helper()
 	dataStore, err := store.Open(s.t.Context(), s.dataPath)

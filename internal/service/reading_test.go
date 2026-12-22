@@ -373,11 +373,11 @@ func TestOpenedMessageHasWhatAPollReturns(t *testing.T) {
 		raw          string
 		textFromHTML *string
 	}{
-		"text":                  {textEmail("Kode verifikasi", "Kode 482913\nhttps://shop.example/verify\n"), nil},
-		"HTML":                  {htmlEmail("Kode verifikasi", html), new("Kode 482913\n\nVerifikasi")},
-		"text and HTML":         {bothEmail("Kode 113355", html), nil},
-		"white space and HTML":  {bothEmail(" \n ", html), new("Kode 482913\n\nVerifikasi")},
-		"several OTPs":          {textEmail("Kode", "Kode 482913. Kode 113355."), nil},
+		"text":                  {textMessage("Kode verifikasi", "Kode 482913\nhttps://shop.example/verify\n"), nil},
+		"HTML":                  {htmlMessage("Kode verifikasi", html), new("Kode 482913\n\nVerifikasi")},
+		"text and HTML":         {textAndHTMLMessage("Kode 113355", html), nil},
+		"white space and HTML":  {textAndHTMLMessage(" \n ", html), new("Kode 482913\n\nVerifikasi")},
+		"several OTPs":          {textMessage("Kode", "Kode 482913. Kode 113355."), nil},
 		"no text, HTML or OTP":  {"From: noreply@shop.example\nContent-Type: image/png\n\nAAAA\n", nil},
 		"addresses and subject": {mailTo("QA <qa@example.test>, second@example.test", "=?utf-8?q?Kode_=C3=A9?="), nil},
 	}
@@ -541,15 +541,7 @@ func TestReadingChangesNothing(t *testing.T) {
 	for _, subject := range []string{"First", "Second", "Third"} {
 		f.deliver("INBOX", mailTo("qa@example.test", subject))
 	}
-	state := func() imap.StatusData {
-		t.Helper()
-		data, err := f.mail.Account.Status("INBOX", &imap.StatusOptions{NumMessages: true, NumUnseen: true, NumDeleted: true, Size: true, UIDNext: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return *data
-	}
-	before := state()
+	before := f.inboxStatus()
 
 	f.folders()
 	cursor := f.messages("limit", "1").wantPage(t, false, "Third")
@@ -558,7 +550,7 @@ func TestReadingChangesNothing(t *testing.T) {
 	for range 2 {
 		f.open(page.Messages[0].ID, "")
 	}
-	if after := state(); !reflect.DeepEqual(after, before) {
+	if after := f.inboxStatus(); !reflect.DeepEqual(after, before) {
 		t.Errorf("folder after reading = %+v, want it unchanged: %+v", after, before)
 	}
 	f.waitForConnections(0)

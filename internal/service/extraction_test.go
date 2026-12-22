@@ -33,14 +33,14 @@ func (o otpResult) String() string {
 	return fmt.Sprintf("%s %q", o.Status, o.Candidates)
 }
 
-// textEmail returns a Message with only plain text.
-func textEmail(subject, text string) string {
+// textMessage returns a Message with only plain text.
+func textMessage(subject, text string) string {
 	return "From: Toko Contoh <noreply@shop.example>\nTo: qa@example.test\nSubject: " + subject +
 		"\nContent-Type: text/plain; charset=utf-8\n\n" + text
 }
 
-// htmlEmail returns a Message with only HTML.
-func htmlEmail(subject, html string) string {
+// htmlMessage returns a Message with only HTML.
+func htmlMessage(subject, html string) string {
 	return "From: Toko Contoh <noreply@shop.example>\nTo: qa@example.test\nSubject: " + subject +
 		"\nContent-Type: text/html; charset=utf-8\n\n" + html
 }
@@ -56,8 +56,8 @@ type link struct {
 	Text *string `json:"text"`
 }
 
-// pollEmail delivers a Message and returns what a Poll with these options finds in it.
-func (f *pollFixture) pollEmail(raw string, options map[string]any) extracted {
+// pollMessage delivers a Message and returns what a Poll with these options finds in it.
+func (f *pollFixture) pollMessage(raw string, options map[string]any) extracted {
 	f.t.Helper()
 	res := f.pollOnce(func() { f.deliver("INBOX", raw) }, options)
 	res.wantStatus(http.StatusOK)
@@ -73,42 +73,42 @@ func TestOTPIsFoundOrNotOrAmbiguous(t *testing.T) {
 	t.Parallel()
 	f := startPolling(t)
 	tests := map[string]struct {
-		email string
-		want  otpResult
+		raw  string
+		want otpResult
 	}{
-		"found":          {textEmail("Sign in", "Your code is 482913.\n"), foundOTP("482913")},
-		"written twice":  {textEmail("482913 is your code", "Your code is 482913.\n"), foundOTP("482913")},
-		"none":           {textEmail("Welcome", "Thanks for joining Toko Contoh.\n"), noOTP},
-		"equally likely": {textEmail("Sign in", "Your code is 482913 or 571204.\n"), ambiguousOTP("482913", "571204")},
+		"found":          {textMessage("Sign in", "Your code is 482913.\n"), foundOTP("482913")},
+		"written twice":  {textMessage("482913 is your code", "Your code is 482913.\n"), foundOTP("482913")},
+		"none":           {textMessage("Welcome", "Thanks for joining Toko Contoh.\n"), noOTP},
+		"equally likely": {textMessage("Sign in", "Your code is 482913 or 571204.\n"), ambiguousOTP("482913", "571204")},
 	}
 	for name, tt := range tests {
-		if got := f.pollEmail(tt.email, nil).OTP; !reflect.DeepEqual(*got, tt.want) {
+		if got := f.pollMessage(tt.raw, nil).OTP; !reflect.DeepEqual(*got, tt.want) {
 			t.Errorf("%s: OTP = %v, want %v", name, got, tt.want)
 		}
 	}
 }
 
-// otpTest is an email and the OTP it should give.
+// otpTest is a Message and the OTP it should give.
 type otpTest struct {
 	subject, body string
 	want          otpResult
 }
 
-// checkOTPs delivers an email for every test and polls for it. email makes one from a
+// checkOTPs delivers a Message for every test and polls for it. compose makes one from a
 // subject and a body.
-func checkOTPs(t *testing.T, email func(subject, body string) string, tests map[string]otpTest) {
+func checkOTPs(t *testing.T, compose func(subject, body string) string, tests map[string]otpTest) {
 	t.Helper()
 	f := startPolling(t)
 	for name, tt := range tests {
-		if got := f.pollEmail(email(tt.subject, tt.body), nil).OTP; !reflect.DeepEqual(*got, tt.want) {
+		if got := f.pollMessage(compose(tt.subject, tt.body), nil).OTP; !reflect.DeepEqual(*got, tt.want) {
 			t.Errorf("%s: OTP = %v, want %v", name, got, tt.want)
 		}
 	}
 }
 
-func TestOTPInRealisticEmails(t *testing.T) {
+func TestOTPInRealisticMessages(t *testing.T) {
 	t.Parallel()
-	checkOTPs(t, textEmail, map[string]otpTest{
+	checkOTPs(t, textMessage, map[string]otpTest{
 		"English sign-in": {"Your sign-in code", `Hi Budi,
 
 Use the code below to sign in to Example Shop. It is valid for 10
@@ -157,7 +157,7 @@ Total: Rp 150.000. Kode pos: 12190. Hubungi kami di 1500888.
 func TestOTPIsTheOneThatAReaderWouldTake(t *testing.T) {
 	t.Parallel()
 	const footer = "\n\nExample Shop\nJl. Contoh Raya No. 1200, Jakarta 12190\n"
-	checkOTPs(t, textEmail, map[string]otpTest{
+	checkOTPs(t, textMessage, map[string]otpTest{
 		// Security warnings.
 		"warning around the code": {"Hi", "Do not share your OTP 482913 with anyone. This code expires in 3600 seconds." + footer, foundOTP("482913")},
 		"warning around the code, Indonesian": {"Hi", "Jangan bagikan kode OTP 482913 kepada siapapun. Kode berlaku 3600 detik." + footer,
@@ -233,7 +233,7 @@ Berlaku 5 menit. Info: 1500888.
 
 func TestDoubtfulOTPIsAmbiguous(t *testing.T) {
 	t.Parallel()
-	checkOTPs(t, textEmail, map[string]otpTest{
+	checkOTPs(t, textMessage, map[string]otpTest{
 		// Not even a reader can tell.
 		"two in one sentence": {"Hi", "Masukkan 482913 atau 571204 untuk verifikasi.", ambiguousOTP("482913", "571204")},
 		"code for a transaction, or its number": {"Hi", "Kode OTP untuk transaksi 482913 berlaku 5 menit.\n\nJakarta 12190",
@@ -264,7 +264,7 @@ func TestDoubtfulOTPIsAmbiguous(t *testing.T) {
 func TestMessageWithoutAReadableOTPHasNone(t *testing.T) {
 	t.Parallel()
 	const footer = "\n\nExample Shop, Jakarta 12190\n"
-	checkOTPs(t, textEmail, map[string]otpTest{
+	checkOTPs(t, textMessage, map[string]otpTest{
 		"order number":              {"Hi", "Your code for order 48291377 is ready in the app.", noOTP},
 		"phone number":              {"Password changed", "We never ask for your password. Contact our staff at 1500888.", noOTP},
 		"phone number in a warning": {"Password changed", "Never tell anyone your password, not even our staff at 1500888.", noOTP},
@@ -296,7 +296,7 @@ func TestNumbersThatAreNotAnOTP(t *testing.T) {
 	} {
 		tests[number] = otpTest{"Kode", "Kode: " + number + "\n", noOTP}
 	}
-	checkOTPs(t, textEmail, tests)
+	checkOTPs(t, textMessage, tests)
 }
 
 func TestNumbersThatCanBeAnOTP(t *testing.T) {
@@ -310,14 +310,14 @@ func TestNumbersThatCanBeAnOTP(t *testing.T) {
 	}
 	tests["4 digits"] = otpTest{"Example", "Code: 0042\n", foundOTP("0042")}
 	tests["8 digits"] = otpTest{"Example", "Code: 48291377\n", foundOTP("48291377")}
-	checkOTPs(t, textEmail, tests)
+	checkOTPs(t, textMessage, tests)
 }
 
 func TestOTPNearACodeWordIsPreferred(t *testing.T) {
 	t.Parallel()
 	// 12190 is a number that could be the OTP if there were no better one.
 	const footer = "\n\nExample Shop, Jakarta 12190\n"
-	checkOTPs(t, textEmail, map[string]otpTest{
+	checkOTPs(t, textMessage, map[string]otpTest{
 		"word before":           {"Hi", "Your code is 482913." + footer, foundOTP("482913")},
 		"word after":            {"Hi", "482913 adalah kode verifikasi Anda." + footer, foundOTP("482913")},
 		"word further away":     {"Hi", "Use 482913 as your Example Shop verification code." + footer, foundOTP("482913")},
@@ -347,7 +347,7 @@ func TestOTPNearACodeWordIsPreferred(t *testing.T) {
 
 func TestYearIsAnOTPOnlyNearACodeWord(t *testing.T) {
 	t.Parallel()
-	checkOTPs(t, textEmail, map[string]otpTest{
+	checkOTPs(t, textMessage, map[string]otpTest{
 		"alone":               {"Hello", "Looking back at 2026.\n", noOTP},
 		"copyright":           {"Hello", "Welcome!\n\n© 2026 Code Shop\n", noOTP},
 		"copyright in words":  {"Hello", "Hak cipta 2026 Toko Kode. Copyright 2026 Code Shop\n", noOTP},
@@ -359,10 +359,10 @@ func TestYearIsAnOTPOnlyNearACodeWord(t *testing.T) {
 	})
 }
 
-func TestOTPInHTMLOnlyEmails(t *testing.T) {
+func TestOTPInHTMLOnlyMessages(t *testing.T) {
 	t.Parallel()
 	const footer = "<p>Toko Contoh, Jakarta 12190</p>"
-	checkOTPs(t, htmlEmail, map[string]otpTest{
+	checkOTPs(t, htmlMessage, map[string]otpTest{
 		"realistic": {"Verifikasi akun", `<!DOCTYPE html>
 <html><head><title>Kode 5712</title><style>.kode { color: #482000; width: 6000px }</style>
 <!--[if mso]><xml><o:PixelsPerInch>9600</o:PixelsPerInch></xml><![endif]--></head>
@@ -400,7 +400,7 @@ func TestOTPInHTMLOnlyEmails(t *testing.T) {
 func TestPlainTextIsPreferredToHTMLForTheOTP(t *testing.T) {
 	t.Parallel()
 	f := startPolling(t)
-	email := func(text string) string {
+	compose := func(text string) string {
 		return "Subject: Hi\nContent-Type: multipart/alternative; boundary=b\n\n--b\nContent-Type: text/plain\n\n" + text +
 			"\n--b\nContent-Type: text/html\n\n<p>Code: 571204</p>\n--b--\n"
 	}
@@ -409,7 +409,7 @@ func TestPlainTextIsPreferredToHTMLForTheOTP(t *testing.T) {
 		"Open this email in HTML.": noOTP,
 		" \n":                      foundOTP("571204"), // As good as no plain text.
 	} {
-		if got := f.pollEmail(email(text), nil).OTP; !reflect.DeepEqual(*got, want) {
+		if got := f.pollMessage(compose(text), nil).OTP; !reflect.DeepEqual(*got, want) {
 			t.Errorf("text %q: OTP = %v, want %v", text, got, want)
 		}
 	}
@@ -425,7 +425,7 @@ func TestOTPInOtherCharacterSets(t *testing.T) {
 		"UTF-16 in base64": {"text/plain; charset=utf-16le\nContent-Transfer-Encoding: base64", "SwBvAGQAZQA6AKAANAA4ADIAOQAxADMA"},
 		"unknown":          {"text/plain; charset=x-invented", "Caf\xe9: kode Anda 482913"},
 	} {
-		got := f.pollEmail("Subject: =?iso-8859-1?q?Caf=E9?=\nContent-Type: "+tt.contentType+"\n\n"+tt.body, nil).OTP
+		got := f.pollMessage("Subject: =?iso-8859-1?q?Caf=E9?=\nContent-Type: "+tt.contentType+"\n\n"+tt.body, nil).OTP
 		if want := foundOTP("482913"); !reflect.DeepEqual(*got, want) {
 			t.Errorf("%s: OTP = %v, want %v", name, got, want)
 		}
@@ -454,14 +454,14 @@ func TestOTPPattern(t *testing.T) {
 		`(nothing)?code`:           noOTP,
 		`no such code`:             noOTP,
 	} {
-		got := f.pollEmail(textEmail("Subject-x9", text), map[string]any{"otpPattern": pattern}).OTP
+		got := f.pollMessage(textMessage("Subject-x9", text), map[string]any{"otpPattern": pattern}).OTP
 		if !reflect.DeepEqual(*got, want) {
 			t.Errorf("%s: OTP = %v, want %v", pattern, got, want)
 		}
 	}
 
-	inHTML := htmlEmail("Hi", "<p>Kode: <b>AB</b><b>12</b></p>")
-	if got := f.pollEmail(inHTML, map[string]any{"otpPattern": `Kode: (\w+)`}).OTP; !reflect.DeepEqual(*got, foundOTP("AB12")) {
+	inHTML := htmlMessage("Hi", "<p>Kode: <b>AB</b><b>12</b></p>")
+	if got := f.pollMessage(inHTML, map[string]any{"otpPattern": `Kode: (\w+)`}).OTP; !reflect.DeepEqual(*got, foundOTP("AB12")) {
 		t.Errorf("OTP in HTML = %v, want AB12", got)
 	}
 }
@@ -494,8 +494,8 @@ func TestInvalidOTPPattern(t *testing.T) {
 	f.poll(map[string]any{"bookmark": bookmark, "timeoutSeconds": 0, "otpPattern": strings.Repeat("é", 300)}).wantTimeout(0)
 }
 
-// bothEmail returns a Message with plain text and HTML.
-func bothEmail(text, html string) string {
+// textAndHTMLMessage returns a Message with plain text and HTML.
+func textAndHTMLMessage(text, html string) string {
 	return "From: noreply@shop.example\nTo: qa@example.test\nSubject: Verify your email\n" +
 		"Content-Type: multipart/alternative; boundary=b\n\n--b\nContent-Type: text/plain; charset=utf-8\n\n" + text +
 		"\n--b\nContent-Type: text/html; charset=utf-8\n\n" + html + "\n--b--\n"
@@ -539,12 +539,12 @@ Home: https://shop.example/
 	help := link{"https://shop.example/help", nil}
 	unsubscribe := link{"https://shop.example/unsubscribe", nil}
 
-	f.pollEmail(bothEmail(text, html), nil).wantLinks(t, "both", home, verify, help, unsubscribe)
-	f.pollEmail(htmlEmail("Hi", html), nil).wantLinks(t, "HTML", home, verify, help)
-	f.pollEmail(textEmail("Hi", text), nil).wantLinks(t, "text", link{verify.URL, nil}, unsubscribe, link{home.URL, nil})
-	f.pollEmail(textEmail("https://shop.example/subject", "Hi"), nil).wantLinks(t, "none")
+	f.pollMessage(textAndHTMLMessage(text, html), nil).wantLinks(t, "both", home, verify, help, unsubscribe)
+	f.pollMessage(htmlMessage("Hi", html), nil).wantLinks(t, "HTML", home, verify, help)
+	f.pollMessage(textMessage("Hi", text), nil).wantLinks(t, "text", link{verify.URL, nil}, unsubscribe, link{home.URL, nil})
+	f.pollMessage(textMessage("https://shop.example/subject", "Hi"), nil).wantLinks(t, "none")
 
-	got := f.pollEmail(textEmail("Hi", "Codes: 482913 and 571204\nhttps://shop.example/"), nil)
+	got := f.pollMessage(textMessage("Hi", "Codes: 482913 and 571204\nhttps://shop.example/"), nil)
 	got.wantLinks(t, "ambiguous OTP", link{home.URL, nil})
 	if got.OTP.Status != "ambiguous" {
 		t.Errorf("OTP = %v, want it ambiguous", got.OTP)
@@ -575,7 +575,7 @@ func TestLinksInPlainText(t *testing.T) {
 		if want != "" {
 			links = []link{{want, nil}}
 		}
-		f.pollEmail(textEmail("Hi", text), nil).wantLinks(t, text, links...)
+		f.pollMessage(textMessage("Hi", text), nil).wantLinks(t, text, links...)
 	}
 }
 
@@ -601,7 +601,7 @@ func TestLinksInHTML(t *testing.T) {
 			"<a href='data:text/html,x'>b</a><a href='java\nscript:alert(1)'>c</a><a href='ftp://shop.example/'>d</a>" +
 			"<a href='/a'>e</a><a href='//shop.example/a'>f</a><a href='https:///a'>g</a><a href='https:shop.example'>h</a><a href=''>i</a>": nil,
 	} {
-		f.pollEmail(htmlEmail("Hi", html), nil).wantLinks(t, html, want...)
+		f.pollMessage(htmlMessage("Hi", html), nil).wantLinks(t, html, want...)
 	}
 }
 
@@ -632,7 +632,7 @@ func TestLinkFilters(t *testing.T) {
 		"both":                   {map[string]any{"linkDomain": "shop.example", "linkText": "verifikasi"}, []link{verify, mail}},
 		"URL as the text":        {map[string]any{"linkText": "shop.example"}, nil},
 	} {
-		got := f.pollEmail(htmlEmail("Kode 482913", html), tt.filters)
+		got := f.pollMessage(htmlMessage("Kode 482913", html), tt.filters)
 		got.wantLinks(t, name, tt.want...)
 		if want := foundOTP("482913"); !reflect.DeepEqual(*got.OTP, want) {
 			t.Errorf("%s: OTP = %v, want %v", name, got.OTP, want)

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -197,6 +198,16 @@ func (r response) wantTimeout(rejected int) {
 	}
 }
 
+// inboxStatus returns everything about the Inbox that reading it could change.
+func (f *pollFixture) inboxStatus() imap.StatusData {
+	f.t.Helper()
+	data, err := f.mail.Account.Status("INBOX", &imap.StatusOptions{NumMessages: true, NumUnseen: true, NumDeleted: true, Size: true, UIDNext: true})
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return *data
+}
+
 func TestPollReturnsTheOldestMatchAndChangesNothing(t *testing.T) {
 	t.Parallel()
 	f := startPolling(t)
@@ -205,15 +216,7 @@ func TestPollReturnsTheOldestMatchAndChangesNothing(t *testing.T) {
 	for _, subject := range []string{"First", "Second", "Third"} {
 		f.deliver("INBOX", mailTo("qa@example.test", subject))
 	}
-	state := func() imap.StatusData {
-		t.Helper()
-		data, err := f.mail.Account.Status("INBOX", &imap.StatusOptions{NumMessages: true, NumUnseen: true, NumDeleted: true, Size: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return *data
-	}
-	before := state()
+	before := f.inboxStatus()
 
 	for _, tt := range []struct{ filter, want string }{
 		{"", "First"}, {"", "First"}, // The first Poll didn't use it up.
@@ -227,7 +230,7 @@ func TestPollReturnsTheOldestMatchAndChangesNothing(t *testing.T) {
 			t.Errorf("subject with filter %q = %q, want %q", tt.filter, got.Subject, tt.want)
 		}
 	}
-	if after := state(); !reflect.DeepEqual(after, before) {
+	if after := f.inboxStatus(); !reflect.DeepEqual(after, before) {
 		t.Errorf("folder after the Polls = %+v, want it unchanged: %+v", after, before)
 	}
 }
@@ -778,6 +781,7 @@ func TestUnusableMailboxCannotBePolled(t *testing.T) {
 	f := startPolling(t)
 	f.admin.createMailbox("billing", accountOn(f.mail, nil)) // Rina can't use this one.
 	bookmark := f.bookmark(nil)
+	f.poll(map[string]any{"bookmark": bookmark, "timeoutSeconds": 0}).wantTimeout(0)
 
 	for _, path := range []func(string) string{bookmarksPath, pollPath} {
 		exists := f.caller.request("POST", path("billing"), map[string]any{"bookmark": bookmark}, as(f.client))
@@ -787,6 +791,22 @@ func TestUnusableMailboxCannotBePolled(t *testing.T) {
 			t.Errorf("responses = %s and %s, want no difference", exists.body, missing.body)
 		}
 		f.caller.request("POST", path("signup"), nil).wantError(http.StatusUnauthorized, "unauthorized")
+	}
+
+	// Only the Activity log tells a Mailbox that exists from one that doesn't, also after
+	// it is gone. A name that doesn't exist can be a secret in the wrong place.
+	f.admin.request("DELETE", mailboxPath("billing"), nil).wantStatus(http.StatusNoContent)
+	var got []string
+	for _, entry := range f.admin.activity("?action=poll&client=" + f.client.ClientID).Entries {
+		mailboxName := "no Mailbox"
+		if entry.Mailbox != nil {
+			mailboxName = *entry.Mailbox
+		}
+		got = append(got, fmt.Sprintf("%s %s: %s", entry.Client.Name, mailboxName, entry.Outcome))
+	}
+	want := []string{"Rina no Mailbox: mailbox_not_found", "Rina billing: mailbox_not_found", "Rina signup: poll_timeout"}
+	if !slices.Equal(got, want) {
+		t.Errorf("entries = %q, want %q", got, want)
 	}
 }
 
