@@ -345,19 +345,26 @@ func TestRejectedOldPasswordDoesNotMarkItsReplacement(t *testing.T) {
 	admin.testMailbox("signup").wantConnected()
 }
 
-func TestCallerThatLeavesEndsItsConnectionTest(t *testing.T) {
+func TestLoginIsRecordedAfterItsCallerHasLeft(t *testing.T) {
 	t.Parallel()
 	server := startIMAP(t)
 	s := startService(t, trusting(t, server))
 	admin := s.administrator(t)
-	admin.createMailbox("signup", accountOn(server, nil))
-	started, answer := make(chan struct{}), make(chan struct{})
+	admin.createMailbox("signup", accountOn(server, map[string]any{"password": "wrong"}))
+	started := make(chan struct{})
+	address := s.running.Addr()
 	server.OnLogin(func(string) error {
 		close(started)
-		<-answer
-		return nil
+		// The answer comes when the caller has left and the service is shutting down.
+		for {
+			conn, err := net.Dial("tcp", address)
+			if err != nil {
+				return nil
+			}
+			conn.Close()
+			time.Sleep(time.Millisecond)
+		}
 	})
-	defer close(answer)
 
 	ctx, leave := context.WithCancel(t.Context())
 	left := make(chan error, 1)
@@ -373,8 +380,10 @@ func TestCallerThatLeavesEndsItsConnectionTest(t *testing.T) {
 		t.Fatalf("the caller got %v, want its request cancelled", err)
 	}
 
-	// The next test doesn't wait for the login that nobody wants any more.
-	admin.testMailbox("signup").wantConnected()
+	s.restart() // Waits for the login to end.
+	if got := admin.mailbox("signup").LoginStatus; got != "rejected" {
+		t.Errorf("login status = %q, want the rejection recorded", got)
+	}
 	entries := admin.activity("?action=mailbox_test&outcome=caller_disconnected").Entries
 	if len(entries) != 1 || entries[0].Mailbox == nil || *entries[0].Mailbox != "signup" {
 		t.Errorf("entries = %+v, want one for the caller that left", entries)

@@ -22,6 +22,17 @@ var (
 	ErrLoginRejected = errors.New("the mail server rejected the login")
 )
 
+// Why a Mailbox couldn't be read, although it was reached.
+var (
+	// ErrFolderNotFound means that there is no such folder, or that it can't be opened.
+	ErrFolderNotFound = errors.New("the folder doesn't exist")
+	// ErrPositionInvalid means that a Position doesn't belong to the folder any more,
+	// for example because the folder was deleted and created again.
+	ErrPositionInvalid = errors.New("the position is no longer valid in the folder")
+	// ErrMessageNotFound means that a Message has been moved or deleted.
+	ErrMessageNotFound = errors.New("the Message is no longer in the folder")
+)
+
 // TLSMode is how a connection to a mail server becomes encrypted. There is no mode
 // without TLS.
 type TLSMode string
@@ -44,18 +55,42 @@ type Settings struct {
 
 // Provider is a way of reaching Mailboxes. It is safe for concurrent use.
 type Provider interface {
-	// Connect signs in once and never retries. Succeeding verifies the settings. The
-	// caller must Close the session.
+	// Connect reaches the mail server and checks its certificate, but sends no
+	// credentials yet. The caller must call Login on the connection.
 	//
 	// It gives up when ctx ends, and after a time limit of its own. It returns
-	// ErrUnreachable, ErrCertificate, ErrLoginRejected, or the error of a ctx that
+	// ErrUnreachable, ErrCertificate, or the error of a ctx that ended first.
+	Connect(ctx context.Context, settings Settings) (Connection, error)
+}
+
+// Connection is a connection to a mail server that isn't signed in yet.
+type Connection interface {
+	// Login signs in once and never retries. The caller must Close the session. When
+	// Login fails, it closes the connection itself.
+	//
+	// It gives up when ctx ends, and after a time limit of its own. Giving up doesn't
+	// take the credentials back: the server can still reject them, and nobody learns
+	// of it. It returns ErrUnreachable, ErrLoginRejected, or the error of a ctx that
 	// ended first.
-	Connect(ctx context.Context, settings Settings) (Session, error)
+	Login(ctx context.Context) (Session, error)
 }
 
 // Session is a signed-in connection to one Mailbox, for one caller at a time. Nothing
 // it does changes the Mailbox.
+//
+// Every method that takes a ctx gives up when it ends, and after a time limit of its
+// own. Each can return ErrUnreachable or the error of a ctx that ended first. The
+// session is of no use after either, except to Close it.
 type Session interface {
+	// Position returns the position that every Message now in folder is at or before,
+	// and every later one is after. It returns ErrFolderNotFound.
+	Position(ctx context.Context, folder string) (Position, error)
+	// HeadersAfter returns the headers of the Messages in folder after position, oldest
+	// first. It returns ErrFolderNotFound and ErrPositionInvalid.
+	HeadersAfter(ctx context.Context, folder string, position Position) ([]Header, error)
+	// Message returns the Message at position in folder, decoded as far as possible. It
+	// returns ErrFolderNotFound, ErrPositionInvalid and ErrMessageNotFound.
+	Message(ctx context.Context, folder string, position Position) (Message, error)
 	// Close ends the connection.
 	Close()
 }
