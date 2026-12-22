@@ -12,15 +12,18 @@ import (
 //
 // It never tries credentials that the mail server has rejected: until the password is
 // replaced or Test succeeds, it returns provider.ErrLoginRejected without connecting.
-// Its other errors are those of provider.Provider, ErrPasswordUnreadable and
+// Its other errors are those of package provider, ErrPasswordUnreadable and
 // store.ErrNotFound.
+//
+// When ctx ends, it returns at once. A login that has started by then still runs to its
+// answer in the background, because a rejection has to be recorded.
 func (r *Registry) Connect(ctx context.Context, id string) (provider.Session, error) {
 	m, err := r.store.Mailbox(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	if m.LoginStatus == store.LoginOK {
-		return r.login(ctx, m)
+		return r.inBackground(ctx, func() (provider.Session, error) { return r.login(ctx, m) })
 	}
 	return r.loginInTurn(ctx, id, false)
 }
@@ -36,51 +39,97 @@ func (r *Registry) Test(ctx context.Context, id string) error {
 	return nil
 }
 
+// Close waits for the logins that still run in the background. When ctx ends first, it
+// cuts them off. Nothing may use the registry any more when Close is called.
+func (r *Registry) Close(ctx context.Context) {
+	defer r.cutOffLogins() // Frees the context when nothing had to be cut off.
+	stop := context.AfterFunc(ctx, r.cutOffLogins)
+	defer stop()
+	r.logins.Wait()
+}
+
+// inBackground returns what login returns, or the error of ctx when that ends first.
+// login then runs on, and nobody uses the session it returns.
+func (r *Registry) inBackground(ctx context.Context, login func() (provider.Session, error)) (provider.Session, error) {
+	type result struct {
+		session provider.Session
+		err     error
+	}
+	results := make(chan result)
+	r.logins.Go(func() {
+		session, err := login()
+		select {
+		case results <- result{session, err}:
+		case <-ctx.Done():
+			if err == nil {
+				session.Close()
+			}
+		}
+	})
+	select {
+	case res := <-results:
+		return res.session, res.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 // loginInTurn logs in while no other call does so for the same Mailbox. Parallel
 // requests would otherwise repeat a wrong password until the mail server locks the
 // account. A call that had to wait shares the failure of the login it waited for.
+//
+// The turn lasts until the login has its answer, also when the caller has left.
 func (r *Registry) loginInTurn(ctx context.Context, id string, evenIfRejected bool) (provider.Session, error) {
 	turn := r.turn(id)
 	waited, err := turn.take(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer turn.end()
+	return r.inBackground(ctx, func() (provider.Session, error) {
+		defer turn.end()
 
-	m, err := r.store.Mailbox(ctx, id) // Read only now, because the last login may have changed it.
-	if err != nil {
-		return nil, err
-	}
-	if m.LoginStatus == store.LoginRejected && !evenIfRejected {
-		return nil, provider.ErrLoginRejected
-	}
-	if waited && turn.failure != nil && turn.settingsVersion == m.SettingsVersion {
-		return nil, turn.failure
-	}
+		m, err := r.store.Mailbox(ctx, id) // Read only now, because the last login may have changed it.
+		if err != nil {
+			return nil, err
+		}
+		if m.LoginStatus == store.LoginRejected && !evenIfRejected {
+			return nil, provider.ErrLoginRejected
+		}
+		if waited && turn.failure != nil && turn.settingsVersion == m.SettingsVersion {
+			return nil, turn.failure
+		}
 
-	session, err := r.login(ctx, m)
-	turn.settingsVersion, turn.failure = m.SettingsVersion, err
-	if ctx.Err() != nil {
-		turn.failure = nil // This caller left, which says nothing about the Mailbox.
-	}
-	return session, err
+		session, err := r.login(ctx, m)
+		turn.settingsVersion, turn.failure = m.SettingsVersion, err
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+			turn.failure = nil // This caller left, which says nothing about the Mailbox.
+		}
+		return session, err
+	})
 }
 
 // login logs in with the settings in m and saves the new login status. The status is
 // saved for those settings only, so it never marks a password that was replaced
 // meanwhile.
+//
+// ctx can end it only until the credentials are sent. After that the answer counts,
+// whether or not the caller waits for it.
 func (r *Registry) login(ctx context.Context, m store.Mailbox) (provider.Session, error) {
 	password, err := r.passwords.decrypt(m.ID, m.EncryptedPassword)
 	if err != nil {
 		return nil, err
 	}
-	session, err := r.provider.Connect(ctx, provider.Settings{
+	connection, err := r.provider.Connect(ctx, provider.Settings{
 		Host:     m.Host,
 		Port:     m.Port,
 		TLSMode:  provider.TLSMode(m.TLSMode),
 		Username: m.Username,
 		Password: password,
 	})
+	if err != nil {
+		return nil, err
+	}
+	session, err := connection.Login(r.running)
 	if errors.Is(err, provider.ErrLoginRejected) {
 		if err := r.saveLoginStatus(ctx, m, store.LoginRejected); err != nil {
 			return nil, err

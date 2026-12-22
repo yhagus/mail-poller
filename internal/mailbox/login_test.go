@@ -38,6 +38,7 @@ func newRegistry(t *testing.T, reach provider.Provider) *mailbox.Registry {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { registry.Close(context.Background()) })
 	return registry
 }
 
@@ -142,25 +143,40 @@ func TestSuccessfulTestLiftsARejection(t *testing.T) {
 	}
 }
 
-// heldProvider is a Provider whose logins wait until answer is closed.
+// heldProvider is a Provider whose logins all fail, once answer is closed.
 type heldProvider struct {
 	answer  chan struct{}
 	failure error
+	// unreachable makes it wait before the login, while it connects.
+	unreachable bool
 
-	mu     sync.Mutex
-	logins int
+	mu       sync.Mutex
+	attempts int
 }
 
-func (p *heldProvider) Connect(ctx context.Context, _ provider.Settings) (provider.Session, error) {
+func (p *heldProvider) Connect(ctx context.Context, _ provider.Settings) (provider.Connection, error) {
 	p.mu.Lock()
-	p.logins++
+	p.attempts++
 	p.mu.Unlock()
+	if p.unreachable {
+		return nil, p.wait(ctx)
+	}
+	return heldConnection{p}, nil
+}
+
+func (p *heldProvider) wait(ctx context.Context) error {
 	select {
 	case <-p.answer:
-		return nil, p.failure
+		return p.failure
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return ctx.Err()
 	}
+}
+
+type heldConnection struct{ provider *heldProvider }
+
+func (c heldConnection) Login(ctx context.Context) (provider.Session, error) {
+	return nil, c.provider.wait(ctx)
 }
 
 func TestCallersThatWaitShareAFailedLogin(t *testing.T) {
@@ -189,18 +205,18 @@ func TestCallersThatWaitShareAFailedLogin(t *testing.T) {
 						t.Errorf("Test = %v, want %v", err, failure)
 					}
 				}
-				if held.logins != 1 {
-					t.Errorf("logins = %d, want 1", held.logins)
+				if held.attempts != 1 {
+					t.Errorf("logins = %d, want 1", held.attempts)
 				}
 			})
 		})
 	}
 }
 
-func TestCallerThatLeavesDoesNotFailTheOnesThatWait(t *testing.T) {
+func TestCallerThatLeavesWhileConnectingDoesNotFailTheOnesThatWait(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		held := &heldProvider{answer: make(chan struct{}), failure: provider.ErrUnreachable}
+		held := &heldProvider{answer: make(chan struct{}), failure: provider.ErrUnreachable, unreachable: true}
 		registry := newRegistry(t, held)
 		m, err := registry.Create(t.Context(), "signup", provider.Settings{Password: config.Secret("invented")})
 		if err != nil {
@@ -222,8 +238,66 @@ func TestCallerThatLeavesDoesNotFailTheOnesThatWait(t *testing.T) {
 		if err := <-second; !errors.Is(err, provider.ErrUnreachable) {
 			t.Errorf("Test of the caller that waited = %v, want its own answer", err)
 		}
-		if held.logins != 2 {
-			t.Errorf("logins = %d, want 2", held.logins)
+		if held.attempts != 2 {
+			t.Errorf("attempts = %d, want 2", held.attempts)
+		}
+	})
+}
+
+func TestRejectionCountsAfterItsCallerHasLeft(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		held := &heldProvider{answer: make(chan struct{}), failure: provider.ErrLoginRejected}
+		registry := newRegistry(t, held)
+		m, err := registry.Create(t.Context(), "signup", provider.Settings{Password: config.Secret("invented")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, leave := context.WithCancel(t.Context())
+		first, second := make(chan error, 1), make(chan error, 1)
+		go func() { first <- connectOnce(ctx, registry, m.ID) }()
+		synctest.Wait() // The credentials are sent now.
+		go func() { second <- connectOnce(t.Context(), registry, m.ID) }()
+		synctest.Wait()
+
+		leave()
+		if err := <-first; !errors.Is(err, context.Canceled) {
+			t.Errorf("Connect of the caller that left = %v, want context.Canceled at once", err)
+		}
+		close(held.answer)
+		for _, err := range []error{<-second, connectOnce(t.Context(), registry, m.ID)} {
+			if !errors.Is(err, provider.ErrLoginRejected) {
+				t.Errorf("Connect afterwards = %v, want ErrLoginRejected", err)
+			}
+		}
+		if held.attempts != 1 {
+			t.Errorf("logins = %d, want 1", held.attempts)
+		}
+	})
+}
+
+func TestCloseCutsOffALoginThatGetsNoAnswer(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		registry := newRegistry(t, &heldProvider{answer: make(chan struct{})})
+		m, err := registry.Create(t.Context(), "signup", provider.Settings{Password: config.Secret("invented")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, leave := context.WithCancel(t.Context())
+		left := make(chan error, 1)
+		go func() { left <- connectOnce(ctx, registry, m.ID) }()
+		synctest.Wait()
+		leave()
+		<-left
+
+		const patience = 10 * time.Second
+		limited, cancel := context.WithTimeout(t.Context(), patience)
+		defer cancel()
+		startedAt := time.Now()
+		registry.Close(limited) // Would wait forever without the limit.
+		if waited := time.Since(startedAt); waited != patience {
+			t.Errorf("Close returned after %v, want it to give the login all of %v", waited, patience)
 		}
 	})
 }

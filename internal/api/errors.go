@@ -52,6 +52,17 @@ var (
 		code:    "mailbox_not_found",
 		message: "There is no Mailbox with this name that you can use.",
 	}
+	errFolderNotFound = &apiError{
+		status:  http.StatusNotFound,
+		code:    "folder_not_found",
+		message: "The Mailbox has no folder with this name, or it can't be opened.",
+	}
+	errBookmarkInvalid = &apiError{
+		status: http.StatusConflict,
+		code:   "bookmark_invalid",
+		message: "This Bookmark isn't valid for this Mailbox any more, or it was changed. " +
+			"Take a new one before triggering the email.",
+	}
 	errClientNotFound = &apiError{
 		status:  http.StatusNotFound,
 		code:    "client_not_found",
