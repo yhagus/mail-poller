@@ -1,8 +1,9 @@
-import { registerEndpoint, renderSuspended } from '@nuxt/test-utils/runtime'
+import { renderSuspended } from '@nuxt/test-utils/runtime'
 import { screen, waitFor, within } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '~/app.vue'
+import { fakeRead, fakeSession, refuse } from './fake-api'
 
 const buyer: MessageAddress = { address: 'buyer+17@example.com', name: null }
 
@@ -22,16 +23,6 @@ const codeMessage: OpenedMessage = {
   links: [],
 }
 
-/** Stands in for one endpoint of the API: gets the query that was sent and returns the response. */
-function fakeEndpoint(path: string) {
-  const answer = vi.fn<(query: Record<string, string>) => Response | Promise<Response>>()
-  registerEndpoint(`/api/v1/admin/mailboxes${path}`, (event) => {
-    const { searchParams } = new URL(event.path, 'http://service.test')
-    return answer(Object.fromEntries(searchParams))
-  })
-  return answer
-}
-
 function foldersNamed(...names: string[]): Response {
   return Response.json({ folders: names.map(name => ({ name, role: null })) } satisfies FolderList)
 }
@@ -40,16 +31,16 @@ function pageOf(messages: MessageHeader[], nextCursor: string | null = null): Re
   return Response.json({ messages, nextCursor } satisfies MessagePage)
 }
 
-function refuse(status: number, code: string, details: Record<string, string> = {}): Response {
-  return Response.json({ error: { code, message: 'A message for callers of the API.', details } }, { status })
-}
+fakeSession()
+const answerMailboxes = fakeRead('/mailboxes')
+const answerFolders = fakeRead('/mailboxes/orders/folders')
+const answerMessages = fakeRead('/mailboxes/orders/messages')
+const answerMessage = fakeRead('/mailboxes/orders/messages/1-12')
+const answerOtherMessage = fakeRead('/mailboxes/orders/messages/1-11')
 
-registerEndpoint('/api/v1/admin/session', () => ({ expiresAt: '2026-01-02T15:04:05Z' }))
-const answerMailboxes = fakeEndpoint('')
-const answerFolders = fakeEndpoint('/orders/folders')
-const answerMessages = fakeEndpoint('/orders/messages')
-const answerMessage = fakeEndpoint('/orders/messages/1-12')
-const answerOtherMessage = fakeEndpoint('/orders/messages/1-11')
+/** What the HTML of a Message may load, written out so that a change to it fails here. */
+const framePolicy = '<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
+  + 'style-src \'unsafe-inline\'; img-src data:; base-uri \'none\'; form-action \'none\'">'
 
 /** Waits until an answer that was just given would be on the page. */
 async function flushAnswers(): Promise<void> {
@@ -179,7 +170,7 @@ describe('an open Message', () => {
     expect(await within(message).findByRole('heading', { name: 'Your sign-up code' })).toBeVisible()
     expect(message).toHaveTextContent('Invented Shop <noreply@shop.example>')
     expect(message).toHaveTextContent('buyer+17@example.com, The team <team@example.com>')
-    expect(message).toHaveTextContent('2 Jan 2026, 10:04:05')
+    expect(within(message).getByTitle('2026-01-02T03:04:05Z')).toHaveTextContent('2 Jan 2026, 10:04:05')
     expect(within(message).getByText(/^Your code is 482913\.\s+It expires soon\.$/)).toBeVisible()
     expect(answerMessage).toHaveBeenCalledExactlyOnceWith({ folder: 'Junk' })
     expect(useRoute().fullPath).toBe('/mailboxes/orders?folder=Junk&cursor=1-20&message=1-12')
@@ -207,7 +198,7 @@ describe('an open Message', () => {
 
     const frame = await within(message).findByTitle('HTML of the Message')
     expect(frame).toHaveAttribute('sandbox', '')
-    expect(frame).toHaveAttribute('srcdoc', isolateHtml(html))
+    expect(frame).toHaveAttribute('srcdoc', `${framePolicy}<html><head></head><body>${html}</body></html>`)
     expect(frame).not.toHaveAttribute('src')
     expect(within(message).getByText(/Remote images aren't shown/)).toBeVisible()
 
@@ -365,8 +356,9 @@ describe('checking for new Messages', () => {
 
 describe('when a Mailbox can\'t be read', () => {
   it('explains a rejected login and leads to the Mailboxes page, where it can be fixed', async () => {
-    answerFolders.mockImplementation(() => refuse(502, 'mailbox_login_rejected', { reason: 'login' }))
-    answerMessages.mockImplementation(() => refuse(502, 'mailbox_login_rejected', { reason: 'login' }))
+    const rejectLogin = () => refuse(502, 'mailbox_login_rejected', { reason: 'login' })
+    answerFolders.mockImplementation(rejectLogin)
+    answerMessages.mockImplementation(rejectLogin)
     await renderSuspended(App, { route: '/mailboxes/orders' })
 
     const failure = await within(screen.getByRole('region', { name: 'Messages' })).findByRole('alert')
@@ -375,17 +367,21 @@ describe('when a Mailbox can\'t be read', () => {
     expect(failure).toHaveTextContent('Check the username and password.')
     expect(within(failure).getByRole('link', { name: 'Go to Mailboxes' })).toHaveAttribute('href', '/mailboxes')
     // The service doesn't sign in again by itself after a rejected login.
-    expect(within(failure).queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(await screen.findByText('The folders couldn\'t be loaded.')).toBeVisible()
+    expect(screen.getAllByText(/rejected the login/)).toHaveLength(1)
   })
 
   it('says that there is no such Mailbox', async () => {
+    answerFolders.mockImplementation(() => refuse(404, 'mailbox_not_found'))
     answerMessages.mockImplementation(() => refuse(404, 'mailbox_not_found'))
     await renderSuspended(App, { route: '/mailboxes/orders' })
 
-    const failure = await within(screen.getByRole('region', { name: 'Messages' })).findByRole('alert')
+    const failure = await screen.findByRole('alert')
 
     expect(failure).toHaveTextContent('There is no Mailbox called "orders"')
     expect(within(failure).getByRole('link', { name: 'Go to Mailboxes' })).toBeVisible()
+    expect(await screen.findByText('The folders couldn\'t be loaded.')).toBeVisible()
   })
 
   it('shows the Messages also when only the folders couldn\'t be loaded, and can try again', async () => {

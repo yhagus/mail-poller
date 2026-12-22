@@ -35,16 +35,10 @@ async function removeMailbox() {
     <template #header>
       <UDashboardNavbar title="Mailboxes">
         <template #right>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-refresh-cw"
-            aria-label="Refresh"
-            :loading="isLoading"
-            @click="refresh()"
-          >
-            <span class="max-sm:hidden">Refresh</span>
-          </UButton>
+          <RefreshButton
+            :is-loading="isLoading"
+            @refresh="refresh()"
+          />
           <UButton
             icon="i-lucide-plus"
             @click="openForm(null)"
@@ -56,15 +50,12 @@ async function removeMailbox() {
     </template>
 
     <template #body>
-      <UAlert
+      <LoadFailure
         v-if="error"
-        role="alert"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-circle-alert"
         title="The Mailboxes couldn't be loaded"
         :description="readApiError(error).message"
-        :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: () => refresh() }]"
+        :is-retrying="isLoading"
+        @retry="refresh()"
       />
       <UEmpty
         v-else-if="isEmpty"

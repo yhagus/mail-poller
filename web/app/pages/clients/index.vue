@@ -3,8 +3,9 @@ useHead({ title: 'Clients' })
 
 const { $api } = useNuxtApp()
 
-const { data, status, error, refresh } = useApiFetch<{ clients: ManagedClient[] }>('/clients')
+const { data: list, status, error, refresh } = useApiFetch<{ clients: ManagedClient[] }>('/clients')
 const isLoading = computed(() => status.value === 'pending')
+const isEmpty = computed(() => list.value?.clients.length === 0)
 
 const isCreating = ref(false)
 const change = shallowRef<ClientChange | null>(null)
@@ -33,8 +34,6 @@ function showCredentials(client: IssuedClient): void {
   issuedClient.value = client
   void refresh()
 }
-
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 </script>
 
 <template>
@@ -42,15 +41,10 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
     <template #header>
       <UDashboardNavbar title="Clients">
         <template #right>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-refresh-cw"
-            :loading="isLoading"
-            @click="refresh()"
-          >
-            Refresh
-          </UButton>
+          <RefreshButton
+            :is-loading="isLoading"
+            @refresh="refresh()"
+          />
           <UButton
             ref="createButton"
             icon="i-lucide-plus"
@@ -63,34 +57,27 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
     </template>
 
     <template #body>
-      <UAlert
+      <LoadFailure
         v-if="error"
-        role="alert"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-circle-alert"
         title="The Clients couldn't be loaded"
         :description="readApiError(error).message"
-        :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: () => refresh() }]"
+        :is-retrying="isLoading"
+        @retry="refresh()"
       />
-
+      <UEmpty
+        v-else-if="isEmpty"
+        icon="i-lucide-key-round"
+        title="No Clients yet"
+        description="Create one for each QA engineer, so that everyone has their own access."
+      />
       <template v-else>
         <ClientTable
-          :clients="data?.clients ?? []"
+          :clients="list?.clients ?? []"
           :is-loading="isLoading"
           @choose="startChange"
-        >
-          <template #empty>
-            <UEmpty
-              variant="naked"
-              icon="i-lucide-key-round"
-              title="No Clients yet"
-              description="Create one for each QA engineer, so that everyone has their own access."
-            />
-          </template>
-        </ClientTable>
+        />
         <p class="text-xs text-muted">
-          Times are in your time zone, {{ timeZone }}. A Client may have been used up to a minute later than shown.
+          Times are in your time zone, {{ localTimeZone }}. A Client may have been used up to a minute later than shown.
         </p>
       </template>
 

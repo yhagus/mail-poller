@@ -1,9 +1,9 @@
-import { registerEndpoint, renderSuspended } from '@nuxt/test-utils/runtime'
+import { renderSuspended } from '@nuxt/test-utils/runtime'
 import { screen, waitFor, within } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
-import { readBody } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '~/app.vue'
+import { fakeChange, fakeRead, fakeSession, refuse } from './fake-api'
 
 const orders: Mailbox = {
   name: 'orders',
@@ -19,35 +19,21 @@ const orders: Mailbox = {
 
 const signUp: Mailbox = { ...orders, name: 'sign-up', loginStatus: 'rejected' }
 
-/** Stands in for one endpoint of the API: gets the body that was sent and returns the response. */
-function fakeEndpoint(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string) {
-  const answer = vi.fn<(body: unknown) => Response | Promise<Response>>()
-  registerEndpoint(`/api/v1/admin${path}`, {
-    method,
-    handler: async event => answer(method === 'GET' ? undefined : await readBody(event)),
-  })
-  return answer
-}
-
 function listOf(...mailboxes: Mailbox[]): Response {
   return Response.json({ mailboxes } satisfies MailboxList)
-}
-
-function refuse(status: number, code: string, details: Record<string, string> = {}): Response {
-  return Response.json({ error: { code, message: 'A message for callers of the API.', details } }, { status })
 }
 
 function connected(): Response {
   return Response.json({ status: 'ok' })
 }
 
-registerEndpoint('/api/v1/admin/session', () => ({ expiresAt: '2026-01-02T15:04:05Z' }))
-const answerList = fakeEndpoint('GET', '/mailboxes')
-const answerCreate = fakeEndpoint('POST', '/mailboxes')
-const answerConnectionTest = fakeEndpoint('POST', '/connection-test')
-const answerUpdate = fakeEndpoint('PATCH', '/mailboxes/sign-up')
-const answerRemove = fakeEndpoint('DELETE', '/mailboxes/sign-up')
-const answerSavedConnectionTest = fakeEndpoint('POST', '/mailboxes/sign-up/connection-test')
+fakeSession()
+const answerList = fakeRead('/mailboxes')
+const answerCreate = fakeChange('POST', '/mailboxes')
+const answerConnectionTest = fakeChange('POST', '/connection-test')
+const answerUpdate = fakeChange('PATCH', '/mailboxes/sign-up')
+const answerRemove = fakeChange('DELETE', '/mailboxes/sign-up')
+const answerSavedConnectionTest = fakeChange('POST', '/mailboxes/sign-up/connection-test')
 
 beforeEach(() => {
   vi.resetAllMocks()
@@ -109,7 +95,7 @@ describe('adding a Mailbox', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'STARTTLS' }))
     await userEvent.type(screen.getByLabelText('Username'), 'qa@example.com')
     await userEvent.type(screen.getByLabelText('Password'), 'invented')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add Mailbox' }))
 
     expect(await screen.findByRole('row', { name: /orders/ })).toBeVisible()
     expect(answerCreate).toHaveBeenCalledExactlyOnceWith({
@@ -127,7 +113,7 @@ describe('adding a Mailbox', () => {
     await fillNewMailbox()
     answerCreate.mockImplementation(() => refuse(400, 'invalid_request', { field: 'name' }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add Mailbox' }))
 
     await waitFor(() =>
       expect(screen.getByLabelText('Name')).toHaveAccessibleDescription('A message for callers of the API.'),
@@ -139,7 +125,7 @@ describe('adding a Mailbox', () => {
     await fillNewMailbox()
     const { promise: response, resolve: finishSaving } = Promise.withResolvers<Response>()
     answerCreate.mockImplementation(() => response)
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add Mailbox' }))
 
     await userEvent.keyboard('{Escape}')
     finishSaving(refuse(500, 'internal_error'))
@@ -217,11 +203,16 @@ describe('testing a connection', () => {
   })
 })
 
+async function chooseAction(name: string): Promise<void> {
+  await userEvent.click(await screen.findByRole('button', { name: 'Actions for sign-up' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name }))
+}
+
 /** Opens the form for the Mailbox `signUp`. */
 async function openSignUp() {
   answerList.mockImplementation(() => listOf(orders, signUp))
   await renderSuspended(App, { route: '/mailboxes' })
-  await userEvent.click(await screen.findByRole('button', { name: 'Edit sign-up' }))
+  await chooseAction('Edit')
   await screen.findByRole('dialog', { name: 'Edit sign-up' })
 }
 
@@ -234,7 +225,7 @@ describe('editing a Mailbox', () => {
 
     await userEvent.clear(screen.getByLabelText('Host'))
     await userEvent.type(screen.getByLabelText('Host'), 'mail.example.org')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(answerUpdate).toHaveBeenCalledExactlyOnceWith({
@@ -317,7 +308,7 @@ describe('removing a Mailbox', () => {
     answerList.mockImplementation(() => listOf(orders, signUp))
     await renderSuspended(App, { route: '/mailboxes' })
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Remove sign-up' }))
+    await chooseAction('Remove')
 
     const dialog = await screen.findByRole('dialog', { name: 'Remove sign-up?' })
     expect(dialog).toHaveAccessibleDescription(/Clients lose access to it/)
@@ -329,5 +320,21 @@ describe('removing a Mailbox', () => {
 
     await waitFor(() => expect(screen.queryByText('sign-up')).toBeNull())
     expect(answerRemove).toHaveBeenCalledOnce()
+  })
+
+  it('returns to the menu of the row when canceled, also with only a keyboard', async () => {
+    answerList.mockImplementation(() => listOf(signUp))
+    await renderSuspended(App, { route: '/mailboxes' })
+    const menuButton = await screen.findByRole('button', { name: 'Actions for sign-up' })
+
+    menuButton.focus()
+    await userEvent.keyboard('{Enter}')
+    await screen.findByRole('menu')
+    await userEvent.keyboard('{End}{Enter}')
+    await screen.findByRole('dialog', { name: 'Remove sign-up?' })
+    await userEvent.keyboard('{Escape}')
+
+    await waitFor(() => expect(menuButton).toHaveFocus())
+    expect(answerRemove).not.toHaveBeenCalled()
   })
 })

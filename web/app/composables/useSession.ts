@@ -1,14 +1,22 @@
 const sessionUrl = '/api/v1/admin/session'
 
+type Session = {
+  /** Asks the API once. After that, a refused request tells when the session has ended. */
+  check: () => Promise<boolean>
+  signIn: (password: string) => Promise<void>
+  signOut: () => Promise<void>
+  /** Call it when the API refused a request because there is no session any more. */
+  markEnded: () => void
+}
+
 /**
  * The administrator's session. It lives in a cookie that scripts can't read, so only the
  * API knows whether there is one.
  */
-export function useSession() {
+export function useSession(): Session {
   // `null` until the API was asked.
   const isSignedIn = useState<boolean | null>('is-signed-in', () => null)
 
-  /** Asks the API once. After that, a refused request tells when the session has ended. */
   async function check(): Promise<boolean> {
     isSignedIn.value ??= await hasSession()
     return isSignedIn.value
@@ -37,7 +45,6 @@ export function useSession() {
     isSignedIn.value = false
   }
 
-  /** Call it when the API refused a request because there is no session any more. */
   function markEnded(): void {
     isSignedIn.value = false
   }

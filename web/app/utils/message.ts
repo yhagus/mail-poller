@@ -60,7 +60,7 @@ export type MailboxView = {
   /** Where the list starts. An empty string means at the newest Message. */
   cursor: string
   /** The id of the open Message, or an empty string. */
-  message: string
+  messageId: string
 }
 
 /** Reads what the page of a Mailbox shows from its address. */
@@ -68,28 +68,31 @@ export function readMailboxView(query: LocationQuery): MailboxView {
   return {
     folder: readParameter(query, 'folder') || inboxName,
     cursor: readParameter(query, 'cursor'),
-    message: readParameter(query, 'message'),
+    messageId: readParameter(query, 'message'),
   }
 }
 
 /** The address of the page of a Mailbox. Without a `view` it shows the Inbox. */
-export function mailboxLocation(mailbox: string, view: Partial<MailboxView> = {}) {
-  return { path: mailboxPath(mailbox), query: withoutEmpty(view) }
+export function mailboxLocation(
+  mailboxName: string,
+  { folder = '', cursor = '', messageId = '' }: Partial<MailboxView> = {},
+): PageLocation {
+  return { path: mailboxPath(mailboxName), query: withoutEmpty({ folder, cursor, message: messageId }) }
 }
 
 // The API's URLs for what the page shows. Each is also the key of its data, so that the
 // page can load the same data again with `refreshNuxtData`.
 
-export function folderListUrl(mailbox: string): string {
-  return `${mailboxPath(mailbox)}/folders`
+export function folderListUrl(mailboxName: string): string {
+  return `${mailboxPath(mailboxName)}/folders`
 }
 
-export function messagePageUrl(mailbox: string, { folder, cursor }: MailboxView): string {
-  return `${mailboxPath(mailbox)}/messages?${new URLSearchParams(withoutEmpty({ folder, cursor }))}`
+export function messagePageUrl(mailboxName: string, { folder, cursor }: MailboxView): string {
+  return `${mailboxPath(mailboxName)}/messages?${new URLSearchParams(withoutEmpty({ folder, cursor }))}`
 }
 
-export function messageUrl(mailbox: string, { folder, message }: MailboxView): string {
-  return `${mailboxPath(mailbox)}/messages/${encodeURIComponent(message)}?${new URLSearchParams({ folder })}`
+export function messageUrl(mailboxName: string, { folder, messageId }: MailboxView): string {
+  return `${mailboxPath(mailboxName)}/messages/${encodeURIComponent(messageId)}?${new URLSearchParams({ folder })}`
 }
 
 /** Shows an address the way emails do, such as "Shop <noreply@shop.example>". */

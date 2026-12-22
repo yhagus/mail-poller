@@ -12,7 +12,10 @@ const failure = computed(() => props.error && explainConnectionFailure(props.err
 </script>
 
 <template>
-  <div ref="result">
+  <div
+    ref="result"
+    class="scroll-my-4"
+  >
     <UAlert
       v-if="failure"
       role="alert"

@@ -1,8 +1,9 @@
-import { registerEndpoint, renderSuspended } from '@nuxt/test-utils/runtime'
+import { renderSuspended } from '@nuxt/test-utils/runtime'
 import { screen } from '@testing-library/vue'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '~/app.vue'
+import { fakeRead, fakeSession } from './fake-api'
 
 const entry: ActivityEntry = {
   id: 7,
@@ -17,18 +18,12 @@ const entry: ActivityEntry = {
   sourceAddress: '192.0.2.10',
 }
 
-/** Stands in for the API: gets the query that was sent and returns the response. */
-const answerActivity = vi.fn<(query: Record<string, string>) => Response>()
-
 function pageOf(entries: ActivityEntry[], nextCursor: string | null = null): Response {
   return Response.json({ entries, nextCursor } satisfies ActivityPage)
 }
 
-registerEndpoint('/api/v1/admin/session', () => ({ expiresAt: '2026-01-02T15:04:05Z' }))
-registerEndpoint('/api/v1/admin/activity', (event) => {
-  const { searchParams } = new URL(event.path, 'http://service.test')
-  return answerActivity(Object.fromEntries(searchParams))
-})
+fakeSession()
+const answerActivity = fakeRead('/activity')
 
 describe('the Activity log page', () => {
   beforeEach(() => {
@@ -118,6 +113,7 @@ describe('the Activity log page', () => {
     await renderSuspended(App, { route: '/activity?client=nobody' })
 
     expect(await screen.findByText(/^No entries match these filters/)).toBeVisible()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
   it('shows what is wrong with a filter next to it', async () => {

@@ -19,11 +19,12 @@ test('an administrator adds a Mailbox whose connection was tested first', async 
   await page.getByRole('button', { name: 'Test connection' }).click()
   await expect(page.getByText('The connection works')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Save' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Add Mailbox' }).click()
   const mailbox = page.getByRole('row').filter({ hasText: 'sign-up 100%?' })
   await expect(mailbox).toContainText('Login not checked')
 
-  await mailbox.getByRole('button', { name: 'Edit' }).click()
+  await mailbox.getByRole('button', { name: 'Actions for' }).click()
+  await page.getByRole('menuitem', { name: 'Edit' }).click()
   await page.getByRole('button', { name: 'Test connection' }).click()
   await expect(page.getByText('The connection works')).toBeVisible()
   await page.getByRole('button', { name: 'Cancel' }).click()

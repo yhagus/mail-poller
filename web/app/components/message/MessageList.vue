@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /** One page of the Messages in a folder. Give it another `key` for another page or folder. */
 const props = defineProps<{
-  mailbox: string
+  mailboxName: string
   view: MailboxView
 }>()
 
 const emit = defineEmits<{ startOver: [] }>()
 
-const url = messagePageUrl(props.mailbox, props.view)
+const url = messagePageUrl(props.mailboxName, props.view)
 const { data: page, status, error, refresh } = useApiFetch<MessagePage>(url, { key: url })
 
 /** Leaves out names: tests tell their emails apart by address. */
@@ -21,7 +21,7 @@ function describeRecipients({ recipients }: MessageHeader): string {
   <MailboxReadFailure
     v-if="error"
     class="m-4 w-auto"
-    :mailbox="mailbox"
+    :mailbox-name="mailboxName"
     title="The Messages couldn't be loaded"
     :error="error"
     :is-retrying="status === 'pending'"
@@ -52,17 +52,17 @@ function describeRecipients({ recipients }: MessageHeader): string {
       >
         <ULink
           raw
-          :to="mailboxLocation(mailbox, { ...view, message: header.id })"
-          :aria-current="header.id === view.message ? 'true' : undefined"
+          :to="mailboxLocation(mailboxName, { ...view, messageId: header.id })"
+          :aria-current="header.id === view.messageId ? 'true' : undefined"
           class="block px-4 py-3 text-sm outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2"
-          :class="header.id === view.message ? 'bg-elevated' : 'hover:bg-elevated/50'"
+          :class="header.id === view.messageId ? 'bg-elevated' : 'hover:bg-elevated/50'"
         >
           <span class="flex items-baseline justify-between gap-3">
             <span class="truncate text-default">{{ nameSender(header.sender) }}</span>
-            <time
-              :datetime="header.receivedAt"
-              class="shrink-0 text-xs text-muted tabular-nums"
-            >{{ formatLocalTime(header.receivedAt) }}</time>
+            <LocalTime
+              :time="header.receivedAt"
+              class="shrink-0 text-xs text-muted"
+            />
           </span>
           <span class="block truncate font-medium text-highlighted">{{ describeSubject(header.subject) }}</span>
           <span class="block truncate text-xs text-muted">
@@ -79,7 +79,7 @@ function describeRecipients({ recipients }: MessageHeader): string {
     >
       <UButton
         v-if="view.cursor"
-        :to="mailboxLocation(mailbox, { ...view, cursor: '' })"
+        :to="mailboxLocation(mailboxName, { ...view, cursor: '' })"
         color="neutral"
         variant="ghost"
       >
@@ -87,7 +87,7 @@ function describeRecipients({ recipients }: MessageHeader): string {
       </UButton>
       <UButton
         v-if="page.nextCursor"
-        :to="mailboxLocation(mailbox, { ...view, cursor: page.nextCursor })"
+        :to="mailboxLocation(mailboxName, { ...view, cursor: page.nextCursor })"
         color="neutral"
         variant="outline"
         trailing-icon="i-lucide-arrow-right"

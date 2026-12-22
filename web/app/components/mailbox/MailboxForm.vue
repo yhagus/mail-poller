@@ -1,13 +1,11 @@
 <script setup lang="ts">
+/** The settings of a Mailbox. The button that saves them is outside, on the dialog. */
 const props = defineProps<{
   /** The Mailbox to edit, or `null` to add one. */
   mailbox: Mailbox | null
 }>()
 
-const emit = defineEmits<{
-  saved: []
-  cancel: []
-}>()
+const emit = defineEmits<{ saved: [] }>()
 
 const { $api } = useNuxtApp()
 
@@ -89,6 +87,10 @@ defineExpose({ isSaving })
     class="space-y-4"
     @submit.prevent="handleSave"
   >
+    <FormFailure
+      v-if="saveError.general"
+      :message="saveError.general"
+    />
     <UFormField
       label="Name"
       :error="fieldErrors.name"
@@ -161,43 +163,18 @@ defineExpose({ isSaving })
       </UFormField>
     </div>
 
-    <UAlert
-      v-if="saveError.general"
-      role="alert"
-      color="error"
-      variant="subtle"
-      icon="i-lucide-circle-alert"
-      :title="saveError.general"
-    />
+    <UButton
+      color="neutral"
+      variant="outline"
+      icon="i-lucide-plug-zap"
+      :loading="isTesting"
+      @click="handleTest"
+    >
+      Test connection
+    </UButton>
     <MailboxConnectionResult
       v-if="testResult && !testResult.error?.field"
       :error="testResult.error"
     />
-    <div class="flex flex-wrap justify-end gap-2">
-      <UButton
-        color="neutral"
-        variant="outline"
-        icon="i-lucide-plug-zap"
-        class="mr-auto"
-        :loading="isTesting"
-        @click="handleTest"
-      >
-        Test connection
-      </UButton>
-      <UButton
-        color="neutral"
-        variant="outline"
-        :disabled="isSaving"
-        @click="emit('cancel')"
-      >
-        Cancel
-      </UButton>
-      <UButton
-        type="submit"
-        :loading="isSaving"
-      >
-        Save
-      </UButton>
-    </div>
   </form>
 </template>

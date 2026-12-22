@@ -4,7 +4,7 @@ defineProps<{ error?: string }>()
 /** Names of the chosen Mailboxes. */
 const selected = defineModel<string[]>({ required: true })
 
-const { data, status, error: loadError, refresh } = useApiFetch<{ mailboxes: { name: string }[] }>('/mailboxes')
+const { data, status, error: loadError, refresh } = useMailboxList()
 const names = computed(() => data.value?.mailboxes.map(mailbox => mailbox.name) ?? [])
 const isNothingRegistered = computed(() => status.value === 'success' && names.value.length === 0)
 </script>
@@ -41,14 +41,11 @@ const isNothingRegistered = computed(() => status.value === 'success' && names.v
       class="w-full"
     />
   </UFormField>
-  <UAlert
+  <LoadFailure
     v-if="loadError"
-    role="alert"
-    color="error"
-    variant="subtle"
-    icon="i-lucide-circle-alert"
     title="The Mailboxes couldn't be loaded"
     :description="readApiError(loadError).message"
-    :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: () => refresh() }]"
+    :is-retrying="status === 'pending'"
+    @retry="refresh()"
   />
 </template>
