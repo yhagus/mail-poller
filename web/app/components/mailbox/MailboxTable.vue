@@ -18,8 +18,15 @@ const columns: TableColumn<Mailbox>[] = [
   { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'loginStatus', header: 'Login', meta: onlyOnWideScreens },
   { id: 'connection', header: 'Signs in with', meta: onlyOnWideScreens },
-  { id: 'actions', header: 'Actions', meta: { class: { th: 'text-right' } } },
+  { id: 'actions', header: 'Actions' },
 ]
+
+function actionsFor(mailbox: Mailbox): RowAction[] {
+  return [
+    { label: 'Edit', icon: 'i-lucide-pencil', run: () => emit('edit', mailbox) },
+    { label: 'Remove', icon: 'i-lucide-trash-2', isDestructive: true, run: () => emit('remove', mailbox) },
+  ]
+}
 
 function describeServer({ host, port, tlsMode }: Mailbox): string {
   return `${host}, port ${port}, ${tlsModeLabels[tlsMode]}`
@@ -32,8 +39,8 @@ function describeServer({ host, port, tlsMode }: Mailbox): string {
     :columns="columns"
     :loading="isLoading"
     :get-row-id="mailbox => mailbox.name"
-    caption="Mailboxes"
-    :ui="{ root: 'shrink-0', th: 'px-3 py-2', td: 'px-3 py-3 align-top whitespace-normal' }"
+    caption="Mailboxes, sorted by name"
+    :ui="{ root: 'shrink-0', th: 'px-3 py-2', td: 'px-3 py-2 align-top whitespace-normal' }"
   >
     <template #name-cell="{ row: { original: mailbox } }">
       <ULink
@@ -57,32 +64,21 @@ function describeServer({ host, port, tlsMode }: Mailbox): string {
         <p>{{ describeServer(mailbox) }}</p>
       </div>
     </template>
+    <template #actions-header>
+      <span class="sr-only">Actions</span>
+    </template>
     <template #actions-cell="{ row: { original: mailbox } }">
-      <div class="flex justify-end gap-2">
-        <UButton
-          color="neutral"
-          variant="outline"
-          size="sm"
-          icon="i-lucide-pencil"
-          :aria-label="`Edit ${mailbox.name}`"
-          @click="emit('edit', mailbox)"
-        >
-          <span class="max-sm:hidden">Edit</span>
-        </UButton>
-        <UButton
-          color="error"
-          variant="outline"
-          size="sm"
-          icon="i-lucide-trash-2"
-          :aria-label="`Remove ${mailbox.name}`"
-          @click="emit('remove', mailbox)"
-        >
-          <span class="max-sm:hidden">Remove</span>
-        </UButton>
+      <div class="flex justify-end">
+        <RowActions
+          :target="mailbox.name"
+          :actions="actionsFor(mailbox)"
+        />
       </div>
     </template>
     <template #loading>
-      Loading Mailboxes
+      <LoadingNote class="justify-center">
+        Loading Mailboxes
+      </LoadingNote>
     </template>
   </UTable>
 </template>

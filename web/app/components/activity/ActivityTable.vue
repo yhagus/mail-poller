@@ -48,11 +48,10 @@ function describeHiddenColumns(entry: ActivityEntry): string {
     :ui="{ root: 'shrink-0', th: 'px-3 py-2', td: 'px-3 py-2 align-top whitespace-normal' }"
   >
     <template #time-cell="{ row: { original: entry } }">
-      <time
-        :datetime="entry.time"
-        :title="entry.time"
-        class="tabular-nums sm:whitespace-nowrap"
-      >{{ formatLocalTime(entry.time) }}</time>
+      <LocalTime
+        :time="entry.time"
+        class="sm:whitespace-nowrap"
+      />
     </template>
     <template #action-cell="{ row: { original: entry } }">
       <div class="flex flex-wrap items-center gap-2">
@@ -90,10 +89,9 @@ function describeHiddenColumns(entry: ActivityEntry): string {
       <span class="wrap-anywhere">{{ entry.sourceAddress }}</span>
     </template>
     <template #loading>
-      Loading entries
-    </template>
-    <template #empty>
-      <slot name="empty" />
+      <LoadingNote class="justify-center">
+        Loading entries
+      </LoadingNote>
     </template>
   </UTable>
 </template>

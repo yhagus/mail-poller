@@ -37,13 +37,7 @@ async function handleConfirm() {
       v-if="formError.general"
       #body
     >
-      <UAlert
-        role="alert"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-circle-alert"
-        :title="formError.general"
-      />
+      <FormFailure :message="formError.general" />
     </template>
     <template #footer="{ close }">
       <UButton

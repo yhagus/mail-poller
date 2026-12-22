@@ -12,13 +12,13 @@ const { data: page, status, error, refresh } = useApiFetch<ActivityPage>('/activ
   query: computed(() => withoutEmpty({ ...filters.value, cursor: cursor.value })),
 })
 const isLoading = computed(() => status.value === 'pending')
+// While other filters are loading, the page still has the entries of the ones before.
+const isEmpty = computed(() => !isLoading.value && page.value?.entries.length === 0)
 const loadError = computed(() =>
   placeFormError(error.value ? readApiError(error.value) : null, activityFilterNames),
 )
 
-const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-
-function pageLocation(shownFilters: ActivityFilters, shownCursor = '') {
+function pageLocation(shownFilters: ActivityFilters, shownCursor = ''): PageLocation {
   return { path: route.path, query: withoutEmpty({ ...shownFilters, cursor: shownCursor }) }
 }
 </script>
@@ -28,15 +28,10 @@ function pageLocation(shownFilters: ActivityFilters, shownCursor = '') {
     <template #header>
       <UDashboardNavbar title="Activity log">
         <template #right>
-          <UButton
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-refresh-cw"
-            :loading="isLoading"
-            @click="refresh()"
-          >
-            Refresh
-          </UButton>
+          <RefreshButton
+            :is-loading="isLoading"
+            @refresh="refresh()"
+          />
         </template>
       </UDashboardNavbar>
     </template>
@@ -59,30 +54,30 @@ function pageLocation(shownFilters: ActivityFilters, shownCursor = '') {
         </template>
       </ActivityFilterForm>
 
-      <UAlert
+      <LoadFailure
         v-if="loadError.general"
-        role="alert"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-circle-alert"
         title="The Activity log couldn't be loaded"
         :description="loadError.general"
-        :actions="[{ label: 'Try again', color: 'neutral', variant: 'outline', onClick: () => refresh() }]"
+        :is-retrying="isLoading"
+        @retry="refresh()"
       />
 
       <template v-if="!error">
+        <UEmpty
+          v-if="isEmpty"
+          icon="i-lucide-scroll-text"
+          :title="hasFilters ? 'No entries match these filters' : 'No entries'"
+          :description="hasFilters ? 'Names have to match exactly.' : undefined"
+        />
         <ActivityTable
+          v-else
           :entries="page?.entries ?? []"
           :is-loading="isLoading"
-        >
-          <template #empty>
-            {{ hasFilters ? 'No entries match these filters. Names have to match exactly.' : 'No entries.' }}
-          </template>
-        </ActivityTable>
+        />
 
         <div class="flex flex-wrap items-center justify-between gap-3">
           <p class="text-xs text-muted">
-            Times are in your time zone, {{ timeZone }}. Entries are kept for 7 days.
+            Times are in your time zone, {{ localTimeZone }}. Entries are kept for 7 days.
           </p>
           <nav
             v-if="cursor || page?.nextCursor"

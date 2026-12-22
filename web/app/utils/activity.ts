@@ -43,18 +43,6 @@ export function readActivityFilters(query: LocationQuery): ActivityFilters {
   }
 }
 
-/** Reads one query parameter. The API accepts each one only once, so the first counts. */
-export function readParameter(query: LocationQuery, name: string): string {
-  const value = query[name]
-  const first = Array.isArray(value) ? value[0] : value
-  return first ?? ''
-}
-
-/** Leaves out empty parameters, to keep addresses short. */
-export function withoutEmpty(parameters: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(parameters).filter(([, value]) => value !== ''))
-}
-
 // Suggestions for the filters. The API may know more actions and outcomes than these,
 // so the page accepts and shows any value.
 export const knownActions = [
@@ -77,6 +65,7 @@ export const knownActions = [
   'folder_list',
   'message_list',
   'message_read',
+  'activity_list',
 ]
 
 export const successOutcome = 'ok'
