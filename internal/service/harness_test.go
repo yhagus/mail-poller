@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"maps"
@@ -32,6 +33,8 @@ type testService struct {
 	dataPath string
 	env      map[string]string
 	running  *service.Service
+	// transport holds the connections of every caller.
+	transport *http.Transport
 }
 
 // startService starts the service with valid settings, changed by env, and
@@ -40,17 +43,18 @@ func startService(t *testing.T, env map[string]string) *testService {
 	t.Helper()
 	dataPath := filepath.Join(t.TempDir(), "mail-poller.db")
 	s := &testService{
-		t:        t,
-		clock:    &testClock{now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)},
-		dataPath: dataPath,
-		env:      testEnv(dataPath, env),
+		t:         t,
+		clock:     &testClock{now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)},
+		dataPath:  dataPath,
+		env:       testEnv(dataPath, env),
+		transport: &http.Transport{},
 	}
 	s.start()
 	t.Cleanup(s.stop)
 	return s
 }
 
-// restart stops the service and starts it again on the same data file. Clients
+// restart stops the service and starts it again on the same data file. Callers
 // made before the restart keep their cookies and talk to the new instance.
 func (s *testService) restart() {
 	s.t.Helper()
@@ -68,9 +72,13 @@ func (s *testService) start() {
 }
 
 func (s *testService) stop() {
+	s.t.Helper()
 	if s.running == nil {
 		return
 	}
+	// Parallel requests can leave spare connections that never carried a request.
+	// Shutdown would wait five seconds for each of those to send one.
+	s.transport.CloseIdleConnections()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := s.running.Shutdown(ctx); err != nil {
@@ -93,6 +101,7 @@ func testEnv(dataPath string, overrides map[string]string) map[string]string {
 
 // startWithEnv starts the service the way main does, reading settings from env.
 func startWithEnv(t *testing.T, env map[string]string, now func() time.Time) (*service.Service, error) {
+	t.Helper()
 	cfg, err := config.Load(func(name string) string { return env[name] })
 	if err != nil {
 		return nil, err
@@ -134,39 +143,55 @@ func (c *testClock) Advance(d time.Duration) {
 	c.now = c.now.Add(d)
 }
 
-// testClient calls the API and keeps cookies between requests, as a browser does.
-type testClient struct {
+// apiCaller calls the API and keeps cookies between requests, as a browser does.
+// It doesn't follow redirects, so tests see them. Its failures count against the
+// test it was made for, so a subtest makes its own.
+type apiCaller struct {
+	t       *testing.T
 	service *testService
 	http    *http.Client
 }
 
-// client returns a caller with no session.
-func (s *testService) client() *testClient {
-	s.t.Helper()
+// newCaller returns a caller with no session.
+func (s *testService) newCaller(t *testing.T) *apiCaller {
+	t.Helper()
 	jar, err := cookiejar.New(nil)
 	if err != nil {
-		s.t.Fatalf("create cookie jar: %v", err)
+		t.Fatalf("create cookie jar: %v", err)
 	}
-	return &testClient{service: s, http: &http.Client{Jar: jar, Timeout: 10 * time.Second}}
+	return &apiCaller{t: t, service: s, http: &http.Client{
+		Transport:     s.transport,
+		Jar:           jar,
+		Timeout:       10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}
 }
 
 // request sends body as JSON, or no body when it is nil. Each edit can change
 // the request before it is sent, for example to add a header.
-func (c *testClient) request(method, path string, body any, edits ...func(*http.Request)) response {
-	t := c.service.t
-	t.Helper()
+func (c *apiCaller) request(method, path string, body any, edits ...func(*http.Request)) response {
+	c.t.Helper()
+	res, err := c.send(method, path, body, edits...)
+	if err != nil {
+		c.t.Fatalf("%s %s: %v", method, path, err)
+	}
+	return res
+}
 
+// send is request for goroutines a test starts, which must not end the test: it
+// returns the error instead.
+func (c *apiCaller) send(method, path string, body any, edits ...func(*http.Request)) (response, error) {
 	var payload io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)
 		if err != nil {
-			t.Fatalf("encode request body: %v", err)
+			return response{}, err
 		}
 		payload = bytes.NewReader(encoded)
 	}
-	req, err := http.NewRequestWithContext(t.Context(), method, "http://"+c.service.running.Addr()+path, payload)
+	req, err := http.NewRequestWithContext(c.t.Context(), method, "http://"+c.service.running.Addr()+path, payload)
 	if err != nil {
-		t.Fatalf("build request: %v", err)
+		return response{}, err
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -177,21 +202,21 @@ func (c *testClient) request(method, path string, body any, edits ...func(*http.
 
 	res, err := c.http.Do(req)
 	if err != nil {
-		t.Fatalf("%s %s: %v", method, path, err)
+		return response{}, err
 	}
 	defer res.Body.Close()
 	content, err := io.ReadAll(res.Body)
 	if err != nil {
-		t.Fatalf("%s %s: read response: %v", method, path, err)
+		return response{}, fmt.Errorf("read response: %w", err)
 	}
 	return response{
-		t:       t,
+		t:       c.t,
 		request: method + " " + path,
 		status:  res.StatusCode,
 		header:  res.Header,
 		cookies: res.Cookies(),
 		body:    content,
-	}
+	}, nil
 }
 
 // response is an API response with its body already read.
@@ -254,15 +279,15 @@ func (r response) sessionCookie() *http.Cookie {
 }
 
 // signIn tries password at the sign-in endpoint.
-func (c *testClient) signIn(password string, edits ...func(*http.Request)) response {
-	c.service.t.Helper()
+func (c *apiCaller) signIn(password string, edits ...func(*http.Request)) response {
+	c.t.Helper()
 	return c.request("POST", "/api/v1/admin/session", map[string]string{"password": password}, edits...)
 }
 
-// administrator returns a client that is already signed in.
-func (s *testService) administrator() *testClient {
-	s.t.Helper()
-	c := s.client()
+// administrator returns a caller that is already signed in.
+func (s *testService) administrator(t *testing.T) *apiCaller {
+	t.Helper()
+	c := s.newCaller(t)
 	c.signIn(testPassword).wantStatus(http.StatusOK)
 	return c
 }

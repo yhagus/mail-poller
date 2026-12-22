@@ -8,7 +8,7 @@ import (
 
 func TestHealthReportsOnlyThatTheServiceRuns(t *testing.T) {
 	t.Parallel()
-	res := startService(t, nil).client().request("GET", "/api/v1/health", nil)
+	res := startService(t, nil).newCaller(t).request("GET", "/api/v1/health", nil)
 	res.wantStatus(http.StatusOK)
 
 	var got map[string]any

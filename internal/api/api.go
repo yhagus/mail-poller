@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"net/netip"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -27,29 +28,35 @@ type API struct {
 	signInLimiter  *ratelimit.Limiter
 }
 
-// New returns the API on top of data. now is the clock behind every expiry.
-func New(cfg config.Config, data *store.Store, logger *slog.Logger, now func() time.Time) *API {
+// New returns the API on top of dataStore. now is the clock behind every expiry.
+func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger, now func() time.Time) *API {
 	a := &API{
 		mux:            http.NewServeMux(),
-		store:          data,
+		store:          dataStore,
 		logger:         logger,
 		now:            now,
-		adminPassword:  cfg.AdminPassword,
-		trustedProxies: cfg.TrustedProxies,
+		adminPassword:  slices.Clone(cfg.AdminPassword),
+		trustedProxies: slices.Clone(cfg.TrustedProxies),
 		signInLimiter:  ratelimit.New(maxFailedSignIns, failedSignInWindow, now),
 	}
-	a.route("/api/v1/health", methods{"GET": a.health})
+	a.route("/api/v1/health", methods{http.MethodGet: a.health})
 	a.route("/api/v1/admin/session", methods{
-		"GET":    a.requireSession(a.currentSession),
-		"POST":   a.signIn,
-		"DELETE": a.requireSession(a.signOut),
+		http.MethodGet:    a.requireSession(a.currentSession),
+		http.MethodPost:   a.signIn,
+		http.MethodDelete: a.requireSession(a.signOut),
 	})
-	a.mux.Handle("/api", a.handle(notFound))
-	a.mux.Handle("/api/", a.handle(notFound))
+	a.mux.Handle("/", a.handle(notFound))
 	return a
 }
 
+// ServeHTTP answers a request with JSON, whatever its path. http.ServeMux would
+// redirect a path with empty or dot segments, so those get not_found here.
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	requested := r.URL.EscapedPath()
+	if path.Clean(requested) != strings.TrimSuffix(requested, "/") {
+		writeError(w, errNotFound)
+		return
+	}
 	a.mux.ServeHTTP(w, r)
 }
 
@@ -60,14 +67,14 @@ type handler func(w http.ResponseWriter, r *http.Request) error
 // methods maps an HTTP method to its handler. GET also answers HEAD.
 type methods map[string]handler
 
-// route serves path, and answers any method not in byMethod with an error.
-func (a *API) route(path string, byMethod methods) {
-	if get, ok := byMethod["GET"]; ok {
-		byMethod["HEAD"] = get
+// route serves pattern, and answers any method not in byMethod with an error.
+func (a *API) route(pattern string, byMethod methods) {
+	if get, ok := byMethod[http.MethodGet]; ok {
+		byMethod[http.MethodHead] = get
 	}
 	allowed := strings.Join(slices.Sorted(maps.Keys(byMethod)), ", ")
 
-	a.mux.Handle(path, a.handle(func(w http.ResponseWriter, r *http.Request) error {
+	a.mux.Handle(pattern, a.handle(func(w http.ResponseWriter, r *http.Request) error {
 		next, ok := byMethod[r.Method]
 		if !ok {
 			w.Header().Set("Allow", allowed)

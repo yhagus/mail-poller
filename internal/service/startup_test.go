@@ -1,10 +1,13 @@
 package service_test
 
 import (
-	"net"
+	"bytes"
+	"encoding/base64"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStartRefusesInvalidSettings(t *testing.T) {
@@ -59,15 +62,37 @@ func TestStartReportsAllInvalidSettingsWithoutSecrets(t *testing.T) {
 	}
 }
 
+func TestStartRefusesEncryptionKeyOfWrongSize(t *testing.T) {
+	t.Parallel()
+	for _, size := range []int{16, 24, 31, 33, 64} {
+		t.Run(fmt.Sprintf("%d bytes", size), func(t *testing.T) {
+			t.Parallel()
+			key := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("k"), size))
+			got := startError(t, map[string]string{"MAIL_POLLER_ENCRYPTION_KEY": key})
+			if want := "MAIL_POLLER_ENCRYPTION_KEY must be exactly 32 bytes"; !strings.Contains(got, want) {
+				t.Errorf("startup error = %q, want it to contain %q", got, want)
+			}
+		})
+	}
+}
+
 func TestListensOnLocalhostByDefault(t *testing.T) {
 	t.Parallel()
-	// With the default address taken, by this test or by another program, the
-	// startup error shows which address the service tried.
 	const defaultAddr = "127.0.0.1:8080"
-	if listener, err := net.Listen("tcp", defaultAddr); err == nil {
-		t.Cleanup(func() { _ = listener.Close() })
+	env := testEnv(filepath.Join(t.TempDir(), "mail-poller.db"), map[string]string{"MAIL_POLLER_LISTEN_ADDR": ""})
+
+	running, err := startWithEnv(t, env, time.Now)
+	if err != nil {
+		// Another program has the port. The error still names the address tried.
+		if !strings.Contains(err.Error(), defaultAddr) {
+			t.Errorf("startup error = %q, want it to name %s", err, defaultAddr)
+		}
+		return
 	}
-	if got := startError(t, map[string]string{"MAIL_POLLER_LISTEN_ADDR": ""}); !strings.Contains(got, defaultAddr) {
-		t.Errorf("startup error = %q, want it to name %s", got, defaultAddr)
+	if got := running.Addr(); got != defaultAddr {
+		t.Errorf("Addr() = %q, want %q", got, defaultAddr)
+	}
+	if err := running.Shutdown(t.Context()); err != nil {
+		t.Errorf("stop service: %v", err)
 	}
 }

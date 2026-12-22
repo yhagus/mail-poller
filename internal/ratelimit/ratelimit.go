@@ -18,8 +18,8 @@ const ipv6NetworkBits = 64
 // Limiter blocks a source address after too many failures. It is safe for
 // concurrent use.
 //
-// Call Blocked before checking credentials and Failed after a wrong one. Correct
-// credentials are never counted, so parallel valid callers can share an address.
+// Only failures count, so parallel callers with correct credentials can share an
+// address.
 type Limiter struct {
 	maxFailures int
 	window      time.Duration
@@ -46,31 +46,33 @@ func New(maxFailures int, window time.Duration, now func() time.Time) *Limiter {
 	}
 }
 
-// Blocked returns how long addr stays blocked, or 0 when it may try.
-func (l *Limiter) Blocked(addr netip.Addr) time.Duration {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	seen := l.sources[source(addr)]
-	if seen.count < l.maxFailures {
-		return 0
-	}
-	return max(0, seen.endsAt.Sub(l.now()))
-}
-
-// Failed counts one failure against addr.
-func (l *Limiter) Failed(addr netip.Addr) {
+// Try runs check, which reports whether the credentials are correct, and counts a
+// failure against addr when they aren't. A blocked addr doesn't get to run check:
+// wait is then how long it stays blocked, and 0 otherwise.
+//
+// Checks run one at a time, so simultaneous guesses can't pass the limit together.
+// A check must therefore be quick, and must not use the Limiter.
+func (l *Limiter) Try(addr netip.Addr, check func() bool) (correct bool, wait time.Duration) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	key, now := source(addr), l.now()
 	seen, known := l.sources[key]
-	if !known && len(l.sources) >= maxSources {
-		l.forgetOldest()
-	}
 	if !now.Before(seen.endsAt) {
 		seen = failures{endsAt: now.Add(l.window)}
 	}
+	if seen.count >= l.maxFailures {
+		return false, seen.endsAt.Sub(now)
+	}
+	if check() {
+		return true, 0
+	}
+
+	if !known && len(l.sources) >= maxSources {
+		l.forgetOldest()
+	}
 	seen.count++
 	l.sources[key] = seen
+	return false, 0
 }
 
 // forgetOldest drops the source whose window ends first, which is an expired one

@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"bytes"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,7 +15,7 @@ const sessionPath = "/api/v1/admin/session"
 
 func TestAdministratorSignsInAndOut(t *testing.T) {
 	t.Parallel()
-	admin := startService(t, nil).client()
+	admin := startService(t, nil).newCaller(t)
 	admin.request("GET", sessionPath, nil).wantError(http.StatusUnauthorized, "unauthorized")
 
 	signedIn := admin.signIn(testPassword)
@@ -33,7 +34,7 @@ func TestAdministratorSignsInAndOut(t *testing.T) {
 func TestSignOutLeavesOtherSessions(t *testing.T) {
 	t.Parallel()
 	s := startService(t, nil)
-	laptop, phone := s.administrator(), s.administrator()
+	laptop, phone := s.administrator(t), s.administrator(t)
 
 	laptop.request("DELETE", sessionPath, nil).wantStatus(http.StatusNoContent)
 
@@ -42,20 +43,20 @@ func TestSignOutLeavesOtherSessions(t *testing.T) {
 
 func TestWithoutValidSessionManagementIsRefused(t *testing.T) {
 	t.Parallel()
-	client := startService(t, nil).client()
+	caller := startService(t, nil).newCaller(t)
 	madeUp := func(r *http.Request) {
 		r.AddCookie(&http.Cookie{Name: "mail_poller_session", Value: "made-up"})
 	}
 	basicAuth := func(r *http.Request) { r.SetBasicAuth("admin", testPassword) }
 
-	client.request("GET", sessionPath, nil, madeUp).wantError(http.StatusUnauthorized, "unauthorized")
-	client.request("GET", sessionPath, nil, basicAuth).wantError(http.StatusUnauthorized, "unauthorized")
-	client.request("DELETE", sessionPath, nil).wantError(http.StatusUnauthorized, "unauthorized")
+	caller.request("GET", sessionPath, nil, madeUp).wantError(http.StatusUnauthorized, "unauthorized")
+	caller.request("GET", sessionPath, nil, basicAuth).wantError(http.StatusUnauthorized, "unauthorized")
+	caller.request("DELETE", sessionPath, nil).wantError(http.StatusUnauthorized, "unauthorized")
 }
 
 func TestSignInRefusesWrongPassword(t *testing.T) {
 	t.Parallel()
-	res := startService(t, nil).client().signIn(testPassword + "x")
+	res := startService(t, nil).newCaller(t).signIn(testPassword + "x")
 	res.wantError(http.StatusUnauthorized, "unauthorized")
 	if len(res.cookies) != 0 {
 		t.Errorf("cookies = %v, want none", res.cookies)
@@ -64,9 +65,10 @@ func TestSignInRefusesWrongPassword(t *testing.T) {
 
 func TestSignInRefusesInvalidRequests(t *testing.T) {
 	t.Parallel()
-	client := startService(t, nil).client()
+	s := startService(t, nil)
+	caller := s.newCaller(t)
 
-	details := client.request("POST", sessionPath, map[string]string{}).wantError(http.StatusBadRequest, "invalid_request")
+	details := caller.request("POST", sessionPath, map[string]string{}).wantError(http.StatusBadRequest, "invalid_request")
 	if details["field"] != "password" {
 		t.Errorf(`details = %v, want field "password"`, details)
 	}
@@ -80,20 +82,20 @@ func TestSignInRefusesInvalidRequests(t *testing.T) {
 	}
 	for name, body := range bodies {
 		t.Run(name, func(t *testing.T) {
-			client.request("POST", sessionPath, body).wantError(http.StatusBadRequest, "invalid_request")
+			s.newCaller(t).request("POST", sessionPath, body).wantError(http.StatusBadRequest, "invalid_request")
 		})
 	}
 
 	asForm := func(r *http.Request) { r.Header.Set("Content-Type", "text/plain") }
-	client.signIn(testPassword, asForm).wantError(http.StatusBadRequest, "invalid_request")
+	caller.signIn(testPassword, asForm).wantError(http.StatusBadRequest, "invalid_request")
 	withCharset := func(r *http.Request) { r.Header.Set("Content-Type", "application/json; charset=utf-8") }
-	client.signIn(testPassword, withCharset).wantStatus(http.StatusOK)
+	caller.signIn(testPassword, withCharset).wantStatus(http.StatusOK)
 }
 
 func TestSessionLastsTwelveHoursAcrossRestarts(t *testing.T) {
 	t.Parallel()
 	s := startService(t, nil)
-	admin := s.client()
+	admin := s.newCaller(t)
 
 	var signedIn, current struct {
 		ExpiresAt time.Time `json:"expiresAt"`
@@ -119,7 +121,7 @@ func TestSessionLastsTwelveHoursAcrossRestarts(t *testing.T) {
 
 func TestSessionCookieIsProtected(t *testing.T) {
 	t.Parallel()
-	client := startService(t, nil).client()
+	s := startService(t, nil)
 	tests := map[string]struct {
 		host       string
 		wantSecure bool
@@ -135,7 +137,7 @@ func TestSessionCookieIsProtected(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			res := client.signIn(testPassword, func(r *http.Request) { r.Host = tt.host })
+			res := s.newCaller(t).signIn(testPassword, func(r *http.Request) { r.Host = tt.host })
 			res.wantStatus(http.StatusOK)
 			cookie := res.sessionCookie()
 			if !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.Path != "/" || cookie.MaxAge != 12*60*60 {
@@ -148,10 +150,59 @@ func TestSessionCookieIsProtected(t *testing.T) {
 	}
 }
 
+func TestSessionCookieIsSecureBehindProxyThatRewritesHost(t *testing.T) {
+	t.Parallel()
+	s := startService(t, nil)
+	for _, header := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto"} {
+		t.Run(header, func(t *testing.T) {
+			res := s.newCaller(t).signIn(testPassword, func(r *http.Request) {
+				r.Host = "127.0.0.1:8080"
+				r.Header.Set(header, "anything")
+			})
+			res.wantStatus(http.StatusOK)
+			if cookie := res.sessionCookie(); !cookie.Secure {
+				t.Errorf("cookie = %v, want Secure", cookie)
+			}
+		})
+	}
+}
+
+func TestSessionCookieIsSecureForOtherMachines(t *testing.T) {
+	t.Parallel()
+	// A connection to one of this machine's own network addresses comes from that
+	// address, so the service sees a caller that isn't on loopback.
+	s := startService(t, map[string]string{"MAIL_POLLER_LISTEN_ADDR": net.JoinHostPort(networkAddr(t), "0")})
+
+	res := s.newCaller(t).signIn(testPassword, func(r *http.Request) { r.Host = "localhost:8080" })
+
+	res.wantStatus(http.StatusOK)
+	if cookie := res.sessionCookie(); !cookie.Secure {
+		t.Errorf("cookie = %v, want Secure", cookie)
+	}
+}
+
+// networkAddr returns an IPv4 address of this machine that isn't loopback. It
+// skips the test on a machine without a network.
+func networkAddr(t *testing.T) string {
+	t.Helper()
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, addr := range addrs {
+		network, ok := addr.(*net.IPNet)
+		if ok && network.IP.To4() != nil && network.IP.IsGlobalUnicast() {
+			return network.IP.String()
+		}
+	}
+	t.Skip("this machine has no network address besides loopback")
+	return ""
+}
+
 func TestSessionIsStoredOnlyAsHash(t *testing.T) {
 	t.Parallel()
 	s := startService(t, nil)
-	cookie := s.client().signIn(testPassword).sessionCookie()
+	cookie := s.newCaller(t).signIn(testPassword).sessionCookie()
 
 	files, err := filepath.Glob(s.dataPath + "*")
 	if err != nil || len(files) == 0 {

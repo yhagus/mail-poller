@@ -6,9 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"net"
 	"net/http"
-	"net/netip"
 	"strings"
 	"time"
 
@@ -66,12 +64,13 @@ func (a *API) signIn(w http.ResponseWriter, r *http.Request) error {
 	if body.Password == "" {
 		return invalidField("password", `"password" is required.`)
 	}
-	source := a.sourceAddr(r)
-	if wait := a.signInLimiter.Blocked(source); wait > 0 {
+	correct, wait := a.signInLimiter.Try(a.sourceAddr(r), func() bool {
+		return equalSecrets([]byte(body.Password), a.adminPassword)
+	})
+	if wait > 0 {
 		return rateLimited(wait)
 	}
-	if !equalSecrets([]byte(body.Password), a.adminPassword) {
-		a.signInLimiter.Failed(source)
+	if !correct {
 		return unauthorized("The password is wrong.")
 	}
 
@@ -129,20 +128,33 @@ func newSessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
 		MaxAge:   maxAge,
 		HttpOnly: true,
 		SameSite: http.SameSiteStrictMode,
-		Secure:   !isLocalHost(r.Host),
+		Secure:   !isLocalRequest(r),
 	}
 }
 
+// forwardingHeaders are the headers a reverse proxy adds to what it passes on.
+var forwardingHeaders = []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto"}
+
+// isLocalRequest reports whether a browser on this machine called the service
+// directly. Browsers may refuse a Secure cookie there, since it has no HTTPS. The
+// Host header alone doesn't tell: a reverse proxy may replace it with the address
+// it forwards to.
+func isLocalRequest(r *http.Request) bool {
+	for _, name := range forwardingHeaders {
+		if len(r.Header.Values(name)) > 0 {
+			return false
+		}
+	}
+	peer, ok := parseAddr(r.RemoteAddr)
+	return ok && peer.IsLoopback() && isLocalHost(r.Host)
+}
+
 // isLocalHost reports whether a Host header, with or without a port, names this
-// machine. Browsers may refuse a Secure cookie there, since it has no HTTPS.
+// machine.
 func isLocalHost(hostport string) bool {
-	host, _, err := net.SplitHostPort(hostport)
-	if err != nil { // No port.
-		host = strings.Trim(hostport, "[]")
+	if addr, ok := parseAddr(hostport); ok {
+		return addr.IsLoopback()
 	}
-	if strings.EqualFold(host, "localhost") {
-		return true
-	}
-	addr, err := netip.ParseAddr(host)
-	return err == nil && addr.Unmap().IsLoopback()
+	name, _, _ := strings.Cut(hostport, ":")
+	return strings.EqualFold(name, "localhost")
 }

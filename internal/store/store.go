@@ -18,6 +18,9 @@ import (
 var ErrNotFound = errors.New("not found")
 
 // Store reads and writes the service's data. It is safe for concurrent use.
+//
+// Its errors carry the SQL driver's message but don't wrap its errors, so callers
+// can only match the errors this package exports.
 type Store struct {
 	db *sql.DB
 }
@@ -34,17 +37,21 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
-		return nil, fmt.Errorf("open data file %s: %w", path, err)
+		return nil, fmt.Errorf("open data file %s: %v", path, err)
 	}
+	s := &Store{db: db}
 	if err := migrate(ctx, db); err != nil {
-		return nil, errors.Join(fmt.Errorf("migrate data file %s: %w", path, err), db.Close())
+		return nil, errors.Join(fmt.Errorf("migrate data file %s: %v", path, err), s.Close())
 	}
-	return &Store{db: db}, nil
+	return s, nil
 }
 
 // Close releases the data file.
 func (s *Store) Close() error {
-	return s.db.Close()
+	if err := s.db.Close(); err != nil {
+		return fmt.Errorf("close data file: %v", err)
+	}
+	return nil
 }
 
 // ensureFile creates the data file when missing. SQLite would create it

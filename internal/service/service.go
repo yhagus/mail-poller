@@ -9,6 +9,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/yhagus/mail-poller/internal/api"
@@ -34,7 +37,8 @@ type Service struct {
 	listener net.Listener
 	server   *http.Server
 	store    *store.Store
-	served   chan error
+	serving  sync.WaitGroup
+	failed   chan error
 }
 
 // Start opens the data file and begins serving. The context covers startup only.
@@ -44,38 +48,53 @@ func Start(ctx context.Context, cfg config.Config, opts Options) (*Service, erro
 	if err != nil {
 		return nil, err
 	}
-	data, err := store.Open(ctx, cfg.DataPath)
+	dataStore, err := store.Open(ctx, cfg.DataPath)
 	if err != nil {
 		return nil, err
 	}
 	var listen net.ListenConfig
 	listener, err := listen.Listen(ctx, "tcp", cfg.ListenAddr)
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("start listening: %w", err), data.Close())
+		return nil, errors.Join(fmt.Errorf("start listening: %w", err), dataStore.Close())
 	}
 
-	apiHandler := api.New(cfg, data, opts.Logger, opts.Now)
-	mux := http.NewServeMux()
-	mux.Handle("/api", apiHandler)
-	mux.Handle("/api/", apiHandler)
-	mux.Handle("/", pages)
-
+	handler := splitAPI(api.New(cfg, dataStore, opts.Logger, opts.Now), pages)
 	s := &Service{
 		listener: listener,
 		// ReadTimeout and WriteTimeout stay unset: either one would cut off a
 		// request that is held open while it waits for a Message. limitBodyTime
 		// guards against slow senders instead.
 		server: &http.Server{
-			Handler:           limitBodyTime(mux),
+			Handler:           limitBodyTime(handler),
 			ReadHeaderTimeout: readHeaderTimeout,
 			IdleTimeout:       idleTimeout,
 			ErrorLog:          slog.NewLogLogger(opts.Logger.Handler(), slog.LevelWarn),
 		},
-		store:  data,
-		served: make(chan error, 1),
+		store:  dataStore,
+		failed: make(chan error, 1),
 	}
-	go func() { s.served <- s.server.Serve(listener) }()
+	s.serving.Go(func() {
+		if err := s.server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+			s.failed <- err
+		}
+	})
 	return s, nil
+}
+
+// splitAPI sends every path that means one under /api to apiHandler, and the rest
+// to pages. http.ServeMux can't make that split: it would redirect "//api" and take
+// "/api%2Fv1" for a page.
+func splitAPI(apiHandler, pages http.Handler) http.Handler {
+	pagesMux := http.NewServeMux() // Redirects unclean page paths.
+	pagesMux.Handle("/", pages)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cleaned := path.Clean("/" + r.URL.Path)
+		if cleaned == "/api" || strings.HasPrefix(cleaned, "/api/") {
+			apiHandler.ServeHTTP(w, r)
+			return
+		}
+		pagesMux.ServeHTTP(w, r)
+	})
 }
 
 // Addr returns the host:port the service listens on.
@@ -83,9 +102,10 @@ func (s *Service) Addr() string {
 	return s.listener.Addr().String()
 }
 
-// Failed delivers an error if the service stops serving on its own.
+// Failed delivers an error if the service stops serving on its own. It delivers
+// nothing after a normal Shutdown.
 func (s *Service) Failed() <-chan error {
-	return s.served
+	return s.failed
 }
 
 // Shutdown stops accepting requests, waits for running ones until ctx ends, then
@@ -95,5 +115,6 @@ func (s *Service) Shutdown(ctx context.Context) error {
 	if err != nil {
 		err = errors.Join(fmt.Errorf("wait for running requests: %w", err), s.server.Close())
 	}
+	s.serving.Wait()
 	return errors.Join(err, s.store.Close())
 }

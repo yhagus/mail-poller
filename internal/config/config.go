@@ -13,6 +13,15 @@ import (
 	"unicode/utf8"
 )
 
+// The environment variables that hold the settings.
+const (
+	envAdminPassword  = "MAIL_POLLER_ADMIN_PASSWORD"
+	envEncryptionKey  = "MAIL_POLLER_ENCRYPTION_KEY"
+	envListenAddr     = "MAIL_POLLER_LISTEN_ADDR"
+	envDataPath       = "MAIL_POLLER_DATA_PATH"
+	envTrustedProxies = "MAIL_POLLER_TRUSTED_PROXIES"
+)
+
 const (
 	defaultListenAddr = "127.0.0.1:8080"
 	defaultDataPath   = "mail-poller.db"
@@ -59,15 +68,15 @@ func Load(getenv func(string) string) (Config, error) {
 
 	var cfg Config
 	var err error
-	cfg.AdminPassword, err = adminPassword(getenv("MAIL_POLLER_ADMIN_PASSWORD"))
+	cfg.AdminPassword, err = adminPassword(getenv(envAdminPassword))
 	check(err)
-	cfg.EncryptionKey, err = encryptionKey(getenv("MAIL_POLLER_ENCRYPTION_KEY"))
+	cfg.EncryptionKey, err = encryptionKey(getenv(envEncryptionKey))
 	check(err)
-	cfg.ListenAddr, err = listenAddr(getenv("MAIL_POLLER_LISTEN_ADDR"))
+	cfg.ListenAddr, err = listenAddr(getenv(envListenAddr))
 	check(err)
-	cfg.TrustedProxies, err = trustedProxies(getenv("MAIL_POLLER_TRUSTED_PROXIES"))
+	cfg.TrustedProxies, err = trustedProxies(getenv(envTrustedProxies))
 	check(err)
-	cfg.DataPath = getenv("MAIL_POLLER_DATA_PATH")
+	cfg.DataPath = getenv(envDataPath)
 	if cfg.DataPath == "" {
 		cfg.DataPath = defaultDataPath
 	}
@@ -80,23 +89,23 @@ func Load(getenv func(string) string) (Config, error) {
 
 func adminPassword(value string) (Secret, error) {
 	if value == "" {
-		return nil, errors.New("MAIL_POLLER_ADMIN_PASSWORD is required")
+		return nil, errors.New(envAdminPassword + " is required")
 	}
 	if utf8.RuneCountInString(value) < minPasswordLength {
-		return nil, fmt.Errorf("MAIL_POLLER_ADMIN_PASSWORD must be at least %d characters", minPasswordLength)
+		return nil, fmt.Errorf("%s must be at least %d characters", envAdminPassword, minPasswordLength)
 	}
 	return Secret(value), nil
 }
 
 func encryptionKey(value string) (Secret, error) {
 	if value == "" {
-		return nil, errors.New("MAIL_POLLER_ENCRYPTION_KEY is required")
+		return nil, errors.New(envEncryptionKey + " is required")
 	}
 	// The decoding error is left out because it describes the secret's content.
 	key, err := base64.StdEncoding.DecodeString(value)
 	if err != nil || len(key) != encryptionKeySize {
-		return nil, fmt.Errorf("MAIL_POLLER_ENCRYPTION_KEY must be exactly %d bytes encoded as base64, "+
-			"such as the output of: openssl rand -base64 %d", encryptionKeySize, encryptionKeySize)
+		return nil, fmt.Errorf("%s must be exactly %d bytes encoded as base64, "+
+			"such as the output of: openssl rand -base64 %d", envEncryptionKey, encryptionKeySize, encryptionKeySize)
 	}
 	return key, nil
 }
@@ -110,7 +119,7 @@ func listenAddr(value string) (string, error) {
 		_, err = strconv.ParseUint(port, 10, 16)
 	}
 	if err != nil {
-		return "", fmt.Errorf("MAIL_POLLER_LISTEN_ADDR must be host:port, got %q", value)
+		return "", fmt.Errorf("%s must be host:port, got %q", envListenAddr, value)
 	}
 	return value, nil
 }
@@ -124,7 +133,7 @@ func trustedProxies(value string) ([]netip.Prefix, error) {
 		}
 		proxy, err := parseProxy(entry)
 		if err != nil {
-			return nil, fmt.Errorf("MAIL_POLLER_TRUSTED_PROXIES must list IP addresses or CIDR ranges, got %q", entry)
+			return nil, fmt.Errorf("%s must list IP addresses or CIDR ranges, got %q", envTrustedProxies, entry)
 		}
 		proxies = append(proxies, proxy)
 	}

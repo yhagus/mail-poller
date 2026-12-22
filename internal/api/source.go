@@ -12,6 +12,8 @@ import (
 // only for as long as the address that wrote the entry is a trusted proxy.
 // Anything further left could be made up by the caller.
 func (a *API) sourceAddr(r *http.Request) netip.Addr {
+	// The server always sets RemoteAddr to an address with a port. If it ever didn't,
+	// the zero Addr would match no trusted proxy, so the header would be ignored.
 	source, _ := parseAddr(r.RemoteAddr)
 	forwarded := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
 	for _, entry := range slices.Backward(forwarded) {
