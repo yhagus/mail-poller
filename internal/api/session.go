@@ -16,7 +16,7 @@ import (
 const (
 	sessionCookie   = "mail_poller_session"
 	sessionLifetime = 12 * time.Hour
-	sessionIDBytes  = 32
+	secretBytes     = 32
 
 	maxFailedSignIns   = 10
 	failedSignInWindow = 15 * time.Minute
@@ -42,7 +42,7 @@ func (a *API) requireSession(next func(http.ResponseWriter, *http.Request, sessi
 		if err != nil {
 			return errNoSession
 		}
-		idHash := hashSessionID(cookie.Value)
+		idHash := hashSecret(cookie.Value)
 		expiresAt, err := a.store.SessionExpiry(r.Context(), idHash, a.now())
 		if errors.Is(err, store.ErrNotFound) {
 			return errNoSession
@@ -74,11 +74,11 @@ func (a *API) signIn(w http.ResponseWriter, r *http.Request) error {
 		return unauthorized("The password is wrong.")
 	}
 
-	id := newSessionID()
+	id := newSecret()
 	now := a.now()
 	// Expiry is stored in whole seconds.
 	expiresAt := now.Add(sessionLifetime).UTC().Truncate(time.Second)
-	if err := a.store.CreateSession(r.Context(), hashSessionID(id), expiresAt, now); err != nil {
+	if err := a.store.CreateSession(r.Context(), hashSecret(id), expiresAt, now); err != nil {
 		return err
 	}
 	http.SetCookie(w, newSessionCookie(r, id, int(sessionLifetime.Seconds())))
@@ -107,16 +107,17 @@ func equalSecrets(a, b []byte) bool {
 	return subtle.ConstantTimeCompare(hashA[:], hashB[:]) == 1
 }
 
-func newSessionID() string {
-	id := make([]byte, sessionIDBytes)
-	rand.Read(id) // Never returns an error.
-	return base64.RawURLEncoding.EncodeToString(id)
+// newSecret returns a new session identifier or client secret.
+func newSecret() string {
+	secret := make([]byte, secretBytes)
+	rand.Read(secret) // Never returns an error.
+	return base64.RawURLEncoding.EncodeToString(secret)
 }
 
-// hashSessionID returns the only form of a session identifier that is stored. A
-// plain hash is enough because the identifier is long and random.
-func hashSessionID(id string) []byte {
-	hash := sha256.Sum256([]byte(id))
+// hashSecret returns the only form of a secret from newSecret that is stored. A
+// plain hash is enough because the secret is long and random.
+func hashSecret(secret string) []byte {
+	hash := sha256.Sum256([]byte(secret))
 	return hash[:]
 }
 

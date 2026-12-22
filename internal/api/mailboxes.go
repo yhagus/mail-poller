@@ -18,9 +18,9 @@ import (
 )
 
 const (
-	maxMailboxNameLength = 100 // characters
-	maxHostLength        = 253 // The longest name DNS allows.
-	maxPort              = 65535
+	maxNameLength = 100 // characters
+	maxHostLength = 253 // The longest name DNS allows.
+	maxPort       = 65535
 )
 
 // mailboxResponse describes a Mailbox to the administrator. It has no password, and
@@ -68,7 +68,7 @@ func (f *mailboxFields) validate() error {
 	switch {
 	case f.Name != nil && !validMailboxName(*f.Name):
 		return invalidField("name", fmt.Sprintf(`"name" must have 1 to %d characters, without "/", line breaks, `+
-			`or spaces at either end. "." and ".." aren't names.`, maxMailboxNameLength))
+			`or spaces at either end. "." and ".." aren't names.`, maxNameLength))
 	case f.Provider != nil && *f.Provider != mailbox.ProviderIMAP:
 		return invalidField("provider", fmt.Sprintf(`"provider" must be %q.`, mailbox.ProviderIMAP))
 	case f.Host != nil && !validHost(*f.Host):
@@ -114,10 +114,14 @@ func (f *mailboxFields) settings() (provider.Settings, error) {
 // validMailboxName reports whether name can be told apart in a list and used as one
 // segment of a URL path.
 func validMailboxName(name string) bool {
-	return name != "" && name != "." && name != ".." &&
-		utf8.RuneCountInString(name) <= maxMailboxNameLength &&
+	return validName(name) && name != "." && name != ".." && !strings.Contains(name, "/")
+}
+
+// validName reports whether name can be told apart in a list.
+func validName(name string) bool {
+	return name != "" &&
+		utf8.RuneCountInString(name) <= maxNameLength &&
 		name == strings.TrimSpace(name) &&
-		!strings.Contains(name, "/") &&
 		!strings.ContainsFunc(name, unicode.IsControl)
 }
 

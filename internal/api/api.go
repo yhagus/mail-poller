@@ -29,6 +29,9 @@ type API struct {
 	adminPassword  config.Secret
 	trustedProxies []netip.Prefix
 	signInLimiter  *ratelimit.Limiter
+	// clientLimiter is apart from signInLimiter, so that a test suite with wrong
+	// credentials doesn't lock the administrator out from the same address.
+	clientLimiter *ratelimit.Limiter
 }
 
 // New returns the API on top of dataStore and mailboxes, which must share that store.
@@ -43,6 +46,7 @@ func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry,
 		adminPassword:  slices.Clone(cfg.AdminPassword),
 		trustedProxies: slices.Clone(cfg.TrustedProxies),
 		signInLimiter:  ratelimit.New(maxFailedSignIns, failedSignInWindow, now),
+		clientLimiter:  ratelimit.New(maxFailedClientRequests, failedClientRequestWindow, now),
 	}
 	a.route("/api/v1/health", methods{http.MethodGet: a.health})
 	a.route("/api/v1/admin/session", methods{
@@ -64,6 +68,21 @@ func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry,
 		http.MethodPost: a.mailboxAction("mailbox_test", a.testMailbox),
 	})
 	a.route("/api/v1/admin/connection-test", methods{http.MethodPost: a.adminAction("mailbox_test", a.testSettings)})
+	a.route("/api/v1/admin/clients", methods{
+		http.MethodGet:  a.adminAction("client_list", a.listClients),
+		http.MethodPost: a.adminAction("client_create", a.createClient),
+	})
+	a.route("/api/v1/admin/clients/{clientId}", methods{
+		http.MethodGet:   a.adminClientAction("client_read", a.readClient),
+		http.MethodPatch: a.adminClientAction("client_update", a.updateClient),
+	})
+	a.route("/api/v1/admin/clients/{clientId}/secret", methods{
+		http.MethodPost: a.adminClientAction("client_secret_replace", a.replaceClientSecret),
+	})
+	a.route("/api/v1/admin/clients/{clientId}/revoke", methods{
+		http.MethodPost: a.adminClientAction("client_revoke", a.revokeClient),
+	})
+	a.route("/api/v1/mailboxes", methods{http.MethodGet: a.clientAction("mailbox_list", a.listClientMailboxes)})
 	a.mux.Handle("/", a.handle(notFound))
 	return a
 }
