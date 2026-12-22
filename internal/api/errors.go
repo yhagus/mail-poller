@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"math"
 	"net/http"
 	"strconv"
@@ -42,6 +43,36 @@ var (
 		code:    "internal_error",
 		message: "Something went wrong in the service. Its log has the cause.",
 	}
+	errMailboxNotFound = &apiError{
+		status:  http.StatusNotFound,
+		code:    "mailbox_not_found",
+		message: "There is no Mailbox with this name.",
+	}
+	errLoginRejected = &apiError{
+		status:  http.StatusBadGateway,
+		code:    "mailbox_login_rejected",
+		message: "The mail server rejected the login. Check the username and password.",
+		details: map[string]string{"reason": "login"},
+	}
+	errMailServerUnreachable = &apiError{
+		status:  http.StatusBadGateway,
+		code:    "mailbox_unreachable",
+		message: "The mail server didn't answer as expected. Check the host, port and TLS mode, or try again later.",
+		details: map[string]string{"reason": "network"},
+	}
+	errMailServerCertificate = &apiError{
+		status: http.StatusBadGateway,
+		code:   "mailbox_unreachable",
+		message: "The mail server's certificate isn't valid. It may have expired, belong to another host name, " +
+			"or come from a certificate authority that the service doesn't know.",
+		details: map[string]string{"reason": "certificate"},
+	}
+	errPasswordUnreadable = &apiError{
+		status: http.StatusInternalServerError,
+		code:   "mailbox_password_unreadable",
+		message: "The saved password can't be decrypted. The service's encryption key has probably changed. " +
+			"An administrator has to enter the password again.",
+	}
 	// errCallerDisconnected reaches no caller. It is the outcome in the Activity log.
 	errCallerDisconnected = &apiError{
 		status:  statusCallerDisconnected,
@@ -60,6 +91,11 @@ func invalidField(field, message string) *apiError {
 	err := invalidRequest(message)
 	err.details = map[string]string{"field": field}
 	return err
+}
+
+// missingField reports a required field that wasn't sent.
+func missingField(field string) *apiError {
+	return invalidField(field, fmt.Sprintf("%q is required.", field))
 }
 
 // unauthorized reports missing or wrong credentials.

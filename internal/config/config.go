@@ -2,12 +2,14 @@
 package config
 
 import (
+	"crypto/x509"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
+	"os"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -20,6 +22,7 @@ const (
 	envListenAddr     = "MAIL_POLLER_LISTEN_ADDR"
 	envDataPath       = "MAIL_POLLER_DATA_PATH"
 	envTrustedProxies = "MAIL_POLLER_TRUSTED_PROXIES"
+	envCAFile         = "MAIL_POLLER_CA_FILE"
 )
 
 const (
@@ -43,6 +46,9 @@ type Config struct {
 	// TrustedProxies are the reverse proxies whose X-Forwarded-For header is
 	// believed.
 	TrustedProxies []netip.Prefix
+	// MailAuthorities are the certificate authorities that may sign a mail server's
+	// certificate: those of the system, and any the operator adds.
+	MailAuthorities *x509.CertPool
 }
 
 // Secret is a value that prints and logs as a placeholder.
@@ -56,8 +62,8 @@ func (Secret) String() string { return redacted }
 // LogValue returns a placeholder instead of the secret.
 func (Secret) LogValue() slog.Value { return slog.StringValue(redacted) }
 
-// Load reads settings through getenv, normally os.Getenv. An empty value counts
-// as not set. The error lists every invalid setting, without any secret's value.
+// Load reads settings through getenv, normally os.Getenv, and the file with extra
+// certificate authorities. An empty value counts as not set. The error lists every invalid setting, without any secret's value.
 func Load(getenv func(string) string) (Config, error) {
 	var invalid []error
 	check := func(err error) {
@@ -75,6 +81,8 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.ListenAddr, err = listenAddr(getenv(envListenAddr))
 	check(err)
 	cfg.TrustedProxies, err = trustedProxies(getenv(envTrustedProxies))
+	check(err)
+	cfg.MailAuthorities, err = mailAuthorities(getenv(envCAFile))
 	check(err)
 	cfg.DataPath = getenv(envDataPath)
 	if cfg.DataPath == "" {
@@ -122,6 +130,26 @@ func listenAddr(value string) (string, error) {
 		return "", fmt.Errorf("%s must be host:port, got %q", envListenAddr, value)
 	}
 	return value, nil
+}
+
+// mailAuthorities returns the system's certificate authorities, together with those in
+// the PEM file at path when it isn't empty.
+func mailAuthorities(path string) (*x509.CertPool, error) {
+	authorities, err := x509.SystemCertPool()
+	if err != nil {
+		return nil, fmt.Errorf("read the system's certificate authorities: %w", err)
+	}
+	if path == "" {
+		return authorities, nil
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("%s can't be read: %w", envCAFile, err)
+	}
+	if !authorities.AppendCertsFromPEM(content) {
+		return nil, fmt.Errorf("%s must be a file with PEM certificates, and %s has none", envCAFile, path)
+	}
+	return authorities, nil
 }
 
 func trustedProxies(value string) ([]netip.Prefix, error) {

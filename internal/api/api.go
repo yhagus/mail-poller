@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yhagus/mail-poller/internal/config"
+	"github.com/yhagus/mail-poller/internal/mailbox"
 	"github.com/yhagus/mail-poller/internal/ratelimit"
 	"github.com/yhagus/mail-poller/internal/store"
 )
@@ -22,6 +23,7 @@ import (
 type API struct {
 	mux            *http.ServeMux
 	store          *store.Store
+	mailboxes      *mailbox.Registry
 	logger         *slog.Logger
 	now            func() time.Time
 	adminPassword  config.Secret
@@ -29,11 +31,13 @@ type API struct {
 	signInLimiter  *ratelimit.Limiter
 }
 
-// New returns the API on top of dataStore. now is the clock behind every expiry.
-func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger, now func() time.Time) *API {
+// New returns the API on top of dataStore and mailboxes, which must share that store.
+// now is the clock behind every expiry.
+func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry, logger *slog.Logger, now func() time.Time) *API {
 	a := &API{
 		mux:            http.NewServeMux(),
 		store:          dataStore,
+		mailboxes:      mailboxes,
 		logger:         logger,
 		now:            now,
 		adminPassword:  slices.Clone(cfg.AdminPassword),
@@ -47,6 +51,19 @@ func New(cfg config.Config, dataStore *store.Store, logger *slog.Logger, now fun
 		http.MethodDelete: a.adminAction("sign_out", a.signOut),
 	})
 	a.route("/api/v1/admin/activity", methods{http.MethodGet: a.requireSession(a.listActivity)})
+	a.route("/api/v1/admin/mailboxes", methods{
+		http.MethodGet:  a.adminAction("mailbox_list", a.listMailboxes),
+		http.MethodPost: a.adminAction("mailbox_create", a.createMailbox),
+	})
+	a.route("/api/v1/admin/mailboxes/{name}", methods{
+		http.MethodGet:    a.mailboxAction("mailbox_read", a.readMailbox),
+		http.MethodPatch:  a.mailboxAction("mailbox_update", a.updateMailbox),
+		http.MethodDelete: a.mailboxAction("mailbox_delete", a.deleteMailbox),
+	})
+	a.route("/api/v1/admin/mailboxes/{name}/connection-test", methods{
+		http.MethodPost: a.mailboxAction("mailbox_test", a.testMailbox),
+	})
+	a.route("/api/v1/admin/connection-test", methods{http.MethodPost: a.adminAction("mailbox_test", a.testSettings)})
 	a.mux.Handle("/", a.handle(notFound))
 	return a
 }

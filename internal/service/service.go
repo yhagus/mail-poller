@@ -17,6 +17,8 @@ import (
 	"github.com/yhagus/mail-poller/internal/api"
 	"github.com/yhagus/mail-poller/internal/config"
 	"github.com/yhagus/mail-poller/internal/dashboard"
+	"github.com/yhagus/mail-poller/internal/mailbox"
+	"github.com/yhagus/mail-poller/internal/provider/imap"
 	"github.com/yhagus/mail-poller/internal/store"
 )
 
@@ -61,13 +63,17 @@ func Start(ctx context.Context, cfg config.Config, opts Options) (*Service, erro
 	if err := deleteOldActivity(ctx, dataStore, opts.Now()); err != nil {
 		return nil, errors.Join(err, dataStore.Close())
 	}
+	mailboxes, err := mailbox.NewRegistry(dataStore, imap.New(cfg.MailAuthorities, opts.After), cfg.EncryptionKey, opts.Now)
+	if err != nil {
+		return nil, errors.Join(err, dataStore.Close())
+	}
 	var listen net.ListenConfig
 	listener, err := listen.Listen(ctx, "tcp", cfg.ListenAddr)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("start listening: %w", err), dataStore.Close())
 	}
 
-	handler := splitAPI(api.New(cfg, dataStore, opts.Logger, opts.Now), pages)
+	handler := splitAPI(api.New(cfg, dataStore, mailboxes, opts.Logger, opts.Now), pages)
 	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
 	s := &Service{
 		listener: listener,
