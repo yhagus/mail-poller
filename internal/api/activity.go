@@ -155,6 +155,7 @@ func (a *API) listActivity(w http.ResponseWriter, r *http.Request, _ session) er
 	if err != nil {
 		return err
 	}
+	recordActivityFilter(activityOf(r), filter)
 	pageSize := filter.Limit
 	filter.Limit++ // One more entry shows whether another page follows.
 	stored, err := a.store.Activity(r.Context(), filter)
@@ -175,6 +176,20 @@ func (a *API) listActivity(w http.ResponseWriter, r *http.Request, _ session) er
 	}
 	writeJSON(w, http.StatusOK, page)
 	return nil
+}
+
+// recordActivityFilter adds what the list is narrowed down to, but not which page it is.
+func recordActivityFilter(act *activity, filter store.ActivityFilter) {
+	act.setFilter("client", filter.Client)
+	act.setFilter("mailbox", filter.Mailbox)
+	act.setFilter("action", filter.Action)
+	act.setFilter("outcome", filter.Outcome)
+	if !filter.From.IsZero() {
+		act.setFilter("from", filter.From.UTC())
+	}
+	if !filter.To.IsZero() {
+		act.setFilter("to", filter.To.UTC())
+	}
 }
 
 func readActivityFilter(r *http.Request) (store.ActivityFilter, error) {

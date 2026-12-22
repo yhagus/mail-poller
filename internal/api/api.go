@@ -60,7 +60,7 @@ func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry,
 		http.MethodPost:   a.record(actorAdministrator, "sign_in", a.signIn),
 		http.MethodDelete: a.adminAction("sign_out", a.signOut),
 	})
-	a.route("/api/v1/admin/activity", methods{http.MethodGet: a.requireSession(a.listActivity)})
+	a.route("/api/v1/admin/activity", methods{http.MethodGet: a.adminAction("activity_list", a.listActivity)})
 	a.route("/api/v1/admin/mailboxes", methods{
 		http.MethodGet:  a.adminAction("mailbox_list", a.listMailboxes),
 		http.MethodPost: a.adminAction("mailbox_create", a.createMailbox),

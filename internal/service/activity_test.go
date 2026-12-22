@@ -108,6 +108,37 @@ func TestActivityLogNeedsASession(t *testing.T) {
 	}
 }
 
+func TestReadingTheActivityLogIsRecorded(t *testing.T) {
+	t.Parallel()
+	admin := startService(t, nil).administrator(t)
+	if got := admin.activity("").Entries; len(got) != 1 || got[0].Action != "sign_in" {
+		t.Errorf("entries = %+v, want only the sign-in, because the request itself hasn't ended", got)
+	}
+	admin.activity("?client=Rina&mailbox=signup&action=poll&outcome=ok" +
+		"&from=2026-01-01T19:00:00%2B07:00&to=2026-01-03T00:00:00Z&limit=10&cursor=1")
+	admin.request("GET", activityPath+"?mailbox=signup&limit=0", nil).wantError(http.StatusBadRequest, "invalid_request")
+
+	type summary struct {
+		Actor, Outcome string
+		Filters        map[string]any
+	}
+	var got []summary
+	for _, entry := range admin.activity("?action=activity_list").Entries {
+		got = append(got, summary{entry.Actor, entry.Outcome, entry.Filters})
+	}
+	want := []summary{
+		{"administrator", "invalid_request", nil},
+		{"administrator", "ok", map[string]any{
+			"client": "Rina", "mailbox": "signup", "action": "poll", "outcome": "ok",
+			"from": "2026-01-01T12:00:00Z", "to": "2026-01-03T00:00:00Z",
+		}},
+		{"administrator", "ok", nil},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("entries = %+v, want %+v", got, want)
+	}
+}
+
 func TestFailureToSaveAnEntryIsLoggedAndKeepsTheResponse(t *testing.T) {
 	t.Parallel()
 	s := startService(t, nil)
@@ -294,13 +325,14 @@ func TestOldEntriesAreDeletedEveryHour(t *testing.T) {
 	s.clock.Advance(sevenDays)
 	s.clock.waitForTimer(t)
 	admin := s.administrator(t)
-	if got := len(admin.activity("").Entries); got != 2 {
+	const signIns = "?action=sign_in"
+	if got := len(admin.activity(signIns).Entries); got != 2 {
 		t.Errorf("%d entries, want 2: one is exactly 7 days old, and one is new", got)
 	}
 
 	s.clock.Advance(time.Hour)
 	s.clock.waitForTimer(t)
-	if got := admin.activity("").Entries; len(got) != 1 || got[0].Outcome != "ok" {
+	if got := admin.activity(signIns).Entries; len(got) != 1 || got[0].Outcome != "ok" {
 		t.Errorf("entries = %+v, want only the new one", got)
 	}
 }

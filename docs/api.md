@@ -316,9 +316,11 @@ An entry has `id`, `time` (when the action ended), `actor` (`administrator` or `
 The actions are:
 
 - of Clients: `mailbox_list`, `bookmark_create`, `poll`
-- of the administrator: `sign_in`, `sign_out`, `mailbox_list`, `mailbox_create`, `mailbox_read`, `mailbox_update`, `mailbox_delete`, `mailbox_test`, `folder_list`, `message_list`, `message_read`, `client_list`, `client_create`, `client_read`, `client_update`, `client_secret_replace`, `client_revoke`
+- of the administrator: `sign_in`, `sign_out`, `mailbox_list`, `mailbox_create`, `mailbox_read`, `mailbox_update`, `mailbox_delete`, `mailbox_test`, `folder_list`, `message_list`, `message_read`, `client_list`, `client_create`, `client_read`, `client_update`, `client_secret_replace`, `client_revoke`, `activity_list`
 
-Entries are kept for 7 days. They have the recipient, sender, subject and link filters of a Poll, but never an OTP pattern, a Bookmark, a secret, or anything from a Message.
+Every request of a Client and every action of the administrator has an entry, refused ones included. Two requests have none: reading the current session, and a request to a management endpoint without a valid session.
+
+Entries are kept for 7 days. `filters` has the recipient, sender, subject and link filters of a Poll, the folder that was read, or the filters of the Activity log. An entry never has an OTP pattern, a Bookmark, a secret, or anything from a Message.
 
 ## Health
 
