@@ -18,6 +18,7 @@ import (
 	"github.com/yhagus/mail-poller/internal/config"
 	"github.com/yhagus/mail-poller/internal/dashboard"
 	"github.com/yhagus/mail-poller/internal/mailbox"
+	"github.com/yhagus/mail-poller/internal/polling"
 	"github.com/yhagus/mail-poller/internal/provider/imap"
 	"github.com/yhagus/mail-poller/internal/store"
 )
@@ -41,7 +42,9 @@ type Service struct {
 	listener net.Listener
 	server   *http.Server
 	store    *store.Store
-	failed   chan error
+	// mailboxes can still be signing in for callers that have left.
+	mailboxes *mailbox.Registry
+	failed    chan error
 	// background counts the goroutines that use the store, one per open connection
 	// included. Shutdown waits for them before it closes the store.
 	background sync.WaitGroup
@@ -67,13 +70,17 @@ func Start(ctx context.Context, cfg config.Config, opts Options) (*Service, erro
 	if err != nil {
 		return nil, errors.Join(err, dataStore.Close())
 	}
+	poller, err := polling.New(mailboxes, cfg.EncryptionKey, opts.Now, opts.After)
+	if err != nil {
+		return nil, errors.Join(err, dataStore.Close())
+	}
 	var listen net.ListenConfig
 	listener, err := listen.Listen(ctx, "tcp", cfg.ListenAddr)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("start listening: %w", err), dataStore.Close())
 	}
 
-	handler := splitAPI(api.New(cfg, dataStore, mailboxes, opts.Logger, opts.Now), pages)
+	handler := splitAPI(api.New(cfg, dataStore, mailboxes, poller, opts.Logger, opts.Now), pages)
 	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
 	s := &Service{
 		listener: listener,
@@ -87,6 +94,7 @@ func Start(ctx context.Context, cfg config.Config, opts Options) (*Service, erro
 			ErrorLog:          slog.NewLogLogger(opts.Logger.Handler(), slog.LevelWarn),
 		},
 		store:       dataStore,
+		mailboxes:   mailboxes,
 		failed:      make(chan error, 1),
 		stopCleanup: stopCleanup,
 	}
@@ -140,7 +148,7 @@ func (s *Service) Failed() <-chan error {
 
 // Shutdown stops accepting requests and waits for running ones until ctx ends. It
 // then cuts off the rest, waits for their handlers to return, and closes the data
-// file.
+// file. Logins to mail servers whose callers have left count as running too.
 func (s *Service) Shutdown(ctx context.Context) error {
 	err := s.server.Shutdown(ctx)
 	if err != nil {
@@ -148,5 +156,6 @@ func (s *Service) Shutdown(ctx context.Context) error {
 	}
 	s.stopCleanup()
 	s.background.Wait()
+	s.mailboxes.Close(ctx)
 	return errors.Join(err, s.store.Close())
 }

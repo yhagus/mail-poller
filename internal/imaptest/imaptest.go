@@ -10,6 +10,7 @@ import (
 	"net"
 	"sync"
 
+	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapserver"
 	"github.com/emersion/go-imap/v2/imapserver/imapmemserver"
 )
@@ -40,10 +41,12 @@ type Server struct {
 	// serving counts the goroutines that accept connections.
 	serving sync.WaitGroup
 
-	mu       sync.Mutex
-	password string
-	onLogin  func(password string) error
-	logins   int
+	mu          sync.Mutex
+	password    string
+	onLogin     func(password string) error
+	logins      int
+	onFetch     func(messages imap.NumSet, options *imap.FetchOptions)
+	connections map[*imapserver.Conn]struct{}
 }
 
 // Start runs a server on two free ports of Host. It writes its problems to output,
@@ -58,6 +61,7 @@ func Start(output io.Writer) (*Server, error) {
 		Account:      imapmemserver.NewUser(Username, Password),
 		log:          &serverLog{output: output},
 		password:     Password,
+		connections:  make(map[*imapserver.Conn]struct{}),
 	}
 	if err := s.Account.Create("INBOX", nil); err != nil {
 		return nil, fmt.Errorf("start test IMAP server: %w", err)
@@ -65,8 +69,11 @@ func Start(output io.Writer) (*Server, error) {
 
 	tlsConfig := &tls.Config{Certificates: []tls.Certificate{certificate}}
 	s.imap = imapserver.New(&imapserver.Options{
-		NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
-			return &session{server: s}, nil, nil
+		NewSession: func(conn *imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			s.connections[conn] = struct{}{}
+			return &session{server: s, conn: conn}, nil, nil
 		},
 		TLSConfig: tlsConfig,
 		Logger:    s.log,
@@ -126,6 +133,30 @@ func (s *Server) OnLogin(hook func(password string) error) {
 	s.onLogin = hook
 }
 
+// OnFetch calls hook before every FETCH command is answered. While hook waits, so does
+// the client. A nil hook removes the current one.
+func (s *Server) OnFetch(hook func(messages imap.NumSet, options *imap.FetchOptions)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onFetch = hook
+}
+
+// Connections returns how many connections are open now.
+func (s *Server) Connections() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.connections)
+}
+
+// Disconnect cuts off every open connection. The server accepts new ones.
+func (s *Server) Disconnect() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for conn := range s.connections {
+		conn.NetConn().Close()
+	}
+}
+
 func (s *Server) login(username, password string) error {
 	s.mu.Lock()
 	s.logins++
@@ -147,6 +178,7 @@ func (s *Server) login(username, password string) error {
 type session struct {
 	*imapmemserver.UserSession
 	server *Server
+	conn   *imapserver.Conn
 }
 
 func (sess *session) Login(username, password string) error {
@@ -155,6 +187,32 @@ func (sess *session) Login(username, password string) error {
 	}
 	sess.UserSession = imapmemserver.NewUserSession(sess.server.Account)
 	return nil
+}
+
+// Select opens a folder. It refuses SELECT, which can change a folder, and allows only
+// EXAMINE: the in-memory server doesn't tell them apart, and Mailboxes are read-only.
+func (sess *session) Select(folder string, options *imap.SelectOptions) (*imap.SelectData, error) {
+	if !options.ReadOnly {
+		return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeNoPerm, Text: "Open folders read-only"}
+	}
+	return sess.UserSession.Select(folder, options)
+}
+
+func (sess *session) Fetch(w *imapserver.FetchWriter, messages imap.NumSet, options *imap.FetchOptions) error {
+	sess.server.mu.Lock()
+	hook := sess.server.onFetch
+	sess.server.mu.Unlock()
+	if hook != nil {
+		hook(messages, options)
+	}
+	return sess.UserSession.Fetch(w, messages, options)
+}
+
+func (sess *session) Close() error {
+	sess.server.mu.Lock()
+	delete(sess.server.connections, sess.conn)
+	sess.server.mu.Unlock()
+	return sess.UserSession.Close()
 }
 
 // serverLog passes on what the IMAP server reports until it is stopped. Connections

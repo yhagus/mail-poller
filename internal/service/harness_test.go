@@ -197,6 +197,32 @@ func (c *testClock) waitForTimer(t *testing.T) {
 	t.Fatal("the service isn't waiting for the clock")
 }
 
+// waitForTimerIn waits until the service is waiting for exactly d from now, as a Poll
+// does between two checks. Other work of the service can be waiting too.
+func (c *testClock) waitForTimerIn(t *testing.T, d time.Duration) {
+	t.Helper()
+	c.waitForTimersIn(t, 1, d)
+}
+
+// waitForTimersIn is waitForTimerIn for several Polls at once.
+func (c *testClock) waitForTimersIn(t *testing.T, count int, d time.Duration) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		waiting := 0
+		c.mu.Lock()
+		for _, timer := range c.timers {
+			if timer.at.Equal(c.now.Add(d)) {
+				waiting++
+			}
+		}
+		c.mu.Unlock()
+		if waiting >= count {
+			return
+		}
+	}
+	t.Fatalf("the service isn't waiting for the clock to advance by %v", d)
+}
+
 // testConsole keeps what the service logs, and shows it in the test's output.
 type testConsole struct {
 	t    *testing.T

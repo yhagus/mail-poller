@@ -52,9 +52,14 @@ func TestPrintsWhatItTakesToSignIn(t *testing.T) {
 		provider.ImplicitTLS: got.ImplicitTLSPort,
 		provider.STARTTLS:    got.STARTTLSPort,
 	} {
-		session, err := reach.Connect(t.Context(), provider.Settings{
+		connection, err := reach.Connect(t.Context(), provider.Settings{
 			Host: got.Host, Port: port, TLSMode: mode, Username: got.Username, Password: config.Secret(got.Password),
 		})
+		if err != nil {
+			t.Errorf("connect with TLS mode %s: %v", mode, err)
+			continue
+		}
+		session, err := connection.Login(t.Context())
 		if err != nil {
 			t.Errorf("sign in with TLS mode %s: %v", mode, err)
 			continue

@@ -13,11 +13,21 @@ import (
 	goimap "github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 
+	"github.com/yhagus/mail-poller/internal/clock"
+	"github.com/yhagus/mail-poller/internal/config"
 	"github.com/yhagus/mail-poller/internal/provider"
 )
 
-// connectTimeout limits everything from the host name lookup to the login's answer.
-const connectTimeout = 30 * time.Second
+// How long the mail server gets for each step.
+const (
+	// connectTimeout covers everything from the host name lookup to the greeting.
+	connectTimeout = 30 * time.Second
+	loginTimeout   = 30 * time.Second
+	// openTimeout is short, because opening the folder is the first thing done with a
+	// connection that has been idle, and so the step that finds out that it is dead.
+	openTimeout = 15 * time.Second
+	readTimeout = 30 * time.Second
+)
 
 // Provider reaches Mailboxes over IMAP.
 type Provider struct {
@@ -33,56 +43,47 @@ func New(authorities *x509.CertPool, after func(time.Duration) <-chan time.Time)
 	return &Provider{authorities: authorities, after: after}
 }
 
+// link is a connection with a client on top of it.
+type link struct {
+	conn   net.Conn
+	client *imapclient.Client
+	after  func(time.Duration) <-chan time.Time
+}
+
 // Connect implements provider.Provider.
-func (p *Provider) Connect(ctx context.Context, settings provider.Settings) (provider.Session, error) {
-	limited, cancel := p.withTimeout(ctx, connectTimeout)
+func (p *Provider) Connect(ctx context.Context, settings provider.Settings) (provider.Connection, error) {
+	limited, cancel := clock.WithTimeout(ctx, connectTimeout, p.after)
 	defer cancel()
 
-	client, err := p.signIn(limited, settings)
-	switch {
-	case err == nil:
-		return &session{client: client}, nil
-	case errors.Is(err, provider.ErrLoginRejected):
-		return nil, err // Also when the caller has left, so that it isn't tried again.
-	case ctx.Err() != nil:
-		return nil, ctx.Err()
-	}
-	return nil, err
-}
-
-// withTimeout is context.WithTimeout on the Provider's clock.
-func (p *Provider) withTimeout(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
-	ctx, cancel := context.WithCancel(ctx)
-	expired := p.after(limit)
-	go func() {
-		select {
-		case <-expired:
-			cancel()
-		case <-ctx.Done():
+	opened, err := p.open(limited, settings)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
 		}
-	}()
-	return ctx, cancel
+		return nil, err
+	}
+	return &connection{link: opened, username: settings.Username, password: settings.Password}, nil
 }
 
-// signIn returns a signed-in client, or one of the errors of package provider.
-func (p *Provider) signIn(ctx context.Context, settings provider.Settings) (*imapclient.Client, error) {
+// open returns a link that has had the server's greeting and is encrypted.
+func (p *Provider) open(ctx context.Context, settings provider.Settings) (link, error) {
 	tlsConfig := &tls.Config{RootCAs: p.authorities, ServerName: settings.Host}
 	conn, err := dial(ctx, settings, tlsConfig)
 	if err != nil {
-		return nil, connectionFailure(err)
+		return link{}, connectionFailure(err)
 	}
-	return await(ctx, conn, func() (*imapclient.Client, error) {
+	client, err := await(ctx, conn, func() (*imapclient.Client, error) {
 		client, err := startClient(conn, settings.TLSMode, tlsConfig)
 		if err != nil {
 			conn.Close()
 			return nil, connectionFailure(err)
 		}
-		if err := client.Login(settings.Username, string(settings.Password)).Wait(); err != nil {
-			client.Close()
-			return nil, loginFailure(err)
-		}
 		return client, nil
 	})
+	if err != nil {
+		return link{}, err
+	}
+	return link{conn: conn, client: client, after: p.after}, nil
 }
 
 // dial connects to the server. The connection is encrypted already with implicit TLS,
@@ -133,6 +134,18 @@ func await[T any](ctx context.Context, conn net.Conn, step func() (T, error)) (T
 	}
 }
 
+// within runs step, which uses l, and gives it no more time than limit. Its error is one
+// of package provider, or that of a ctx that ended first.
+func within[T any](ctx context.Context, l link, limit time.Duration, step func() (T, error)) (T, error) {
+	limited, cancel := clock.WithTimeout(ctx, limit, l.after)
+	defer cancel()
+	value, err := await(limited, l.conn, step)
+	if errors.Is(err, provider.ErrUnreachable) && ctx.Err() != nil {
+		return value, ctx.Err()
+	}
+	return value, err
+}
+
 // connectionFailure sorts an error from before the login. The error itself is dropped,
 // because it can hold the server's words.
 func connectionFailure(err error) error {
@@ -142,28 +155,39 @@ func connectionFailure(err error) error {
 	return provider.ErrUnreachable
 }
 
-// loginFailure sorts an error from the login, and drops it like connectionFailure. Any
-// refusal counts as rejected credentials, because older servers give no reason, unless
-// the server says that the problem is its own.
-func loginFailure(err error) error {
+// refused reports whether err is the server's answer to a command that it understood and
+// turned down. A server that says that the problem is its own hasn't refused anything.
+func refused(err error) bool {
 	refusal, ok := errors.AsType[*goimap.Error](err)
 	if !ok {
-		return provider.ErrUnreachable
+		return false
 	}
 	switch refusal.Code {
 	case goimap.ResponseCodeUnavailable, goimap.ResponseCodeInUse, goimap.ResponseCodeLimit, goimap.ResponseCodeServerBug:
-		return provider.ErrUnreachable
+		return false
 	}
-	return provider.ErrLoginRejected
+	return true
 }
 
-// session implements provider.Session.
-type session struct {
-	client *imapclient.Client
+// connection implements provider.Connection.
+type connection struct {
+	link
+	username string
+	password config.Secret
 }
 
-// Close implements provider.Session. The client's error is dropped: there is nothing
-// left to do about it, and it can hold the server's words.
-func (s *session) Close() {
-	_ = s.client.Close()
+// Login implements provider.Connection. Any refusal counts as rejected credentials,
+// because older servers give no reason.
+func (c *connection) Login(ctx context.Context) (provider.Session, error) {
+	return within(ctx, c.link, loginTimeout, func() (provider.Session, error) {
+		err := c.client.Login(c.username, string(c.password)).Wait()
+		if err == nil {
+			return &session{link: c.link}, nil
+		}
+		_ = c.client.Close()
+		if refused(err) {
+			return nil, provider.ErrLoginRejected
+		}
+		return nil, provider.ErrUnreachable
+	})
 }
