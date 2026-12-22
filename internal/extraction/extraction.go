@@ -22,7 +22,7 @@ func (m Message) body() string {
 	case m.hasPlainText():
 		return *m.Text
 	case m.HTML != nil:
-		return HTMLText(*m.HTML)
+		return htmlText(*m.HTML)
 	}
 	return ""
 }
@@ -33,7 +33,7 @@ func (m Message) TextFromHTML() *string {
 	if m.hasPlainText() || m.HTML == nil {
 		return nil
 	}
-	return new(HTMLText(*m.HTML))
+	return new(htmlText(*m.HTML))
 }
 
 func (m Message) hasPlainText() bool {

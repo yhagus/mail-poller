@@ -19,7 +19,7 @@ type ActivityEntry struct {
 	Actor    string
 	// ClientID and ClientName are the Client that acted, or that the administrator
 	// acted on.
-	ClientID   string
+	ClientID   ClientID
 	ClientName string
 	Action     string
 	Mailbox    string

@@ -214,33 +214,33 @@ type session struct {
 	conn   *imapserver.Conn
 }
 
-func (sess *session) Login(username, password string) error {
-	if err := sess.server.login(username, password); err != nil {
+func (s *session) Login(username, password string) error {
+	if err := s.server.login(username, password); err != nil {
 		return err
 	}
-	sess.UserSession = imapmemserver.NewUserSession(sess.server.Account)
+	s.UserSession = imapmemserver.NewUserSession(s.server.Account)
 	return nil
 }
 
 // Select opens a folder. It refuses SELECT, which can change a folder, and allows only
 // EXAMINE: the in-memory server doesn't tell them apart, and Mailboxes are read-only.
-func (sess *session) Select(folder string, options *imap.SelectOptions) (*imap.SelectData, error) {
+func (s *session) Select(folder string, options *imap.SelectOptions) (*imap.SelectData, error) {
 	if !options.ReadOnly {
 		return nil, &imap.Error{Type: imap.StatusResponseTypeNo, Code: imap.ResponseCodeNoPerm, Text: "Open folders read-only"}
 	}
-	return sess.UserSession.Select(folder, options)
+	return s.UserSession.Select(folder, options)
 }
 
 // List lists the folders that CreateFolder made. The in-memory server knows no
 // attributes. As RFC 6154 allows, the ones that tell what a folder is for are only there
 // when the client asks for them.
-func (sess *session) List(w *imapserver.ListWriter, ref string, patterns []string, options *imap.ListOptions) error {
-	if options.ReturnSpecialUse && !(sess.server.caps.Has(imap.CapListExtended) && sess.server.caps.Has(imap.CapSpecialUse)) {
+func (s *session) List(w *imapserver.ListWriter, ref string, patterns []string, options *imap.ListOptions) error {
+	if options.ReturnSpecialUse && !(s.server.caps.Has(imap.CapListExtended) && s.server.caps.Has(imap.CapSpecialUse)) {
 		return &imap.Error{Type: imap.StatusResponseTypeBad, Code: imap.ResponseCodeClientBug, Text: "Unknown LIST option"}
 	}
-	sess.server.mu.Lock()
-	folders := slices.Clone(sess.server.folders)
-	sess.server.mu.Unlock()
+	s.server.mu.Lock()
+	folders := slices.Clone(s.server.folders)
+	s.server.mu.Unlock()
 
 	for _, folder := range folders {
 		matches := func(pattern string) bool {
@@ -262,21 +262,21 @@ func (sess *session) List(w *imapserver.ListWriter, ref string, patterns []strin
 	return nil
 }
 
-func (sess *session) Fetch(w *imapserver.FetchWriter, messages imap.NumSet, options *imap.FetchOptions) error {
-	sess.server.mu.Lock()
-	hook := sess.server.onFetch
-	sess.server.mu.Unlock()
+func (s *session) Fetch(w *imapserver.FetchWriter, messages imap.NumSet, options *imap.FetchOptions) error {
+	s.server.mu.Lock()
+	hook := s.server.onFetch
+	s.server.mu.Unlock()
 	if hook != nil {
 		hook(messages, options)
 	}
-	return sess.UserSession.Fetch(w, messages, options)
+	return s.UserSession.Fetch(w, messages, options)
 }
 
-func (sess *session) Close() error {
-	sess.server.mu.Lock()
-	delete(sess.server.connections, sess.conn)
-	sess.server.mu.Unlock()
-	return sess.UserSession.Close()
+func (s *session) Close() error {
+	s.server.mu.Lock()
+	delete(s.server.connections, s.conn)
+	s.server.mu.Unlock()
+	return s.UserSession.Close()
 }
 
 // serverLog passes on what the IMAP server reports until it is stopped. Connections

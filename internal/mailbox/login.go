@@ -21,13 +21,13 @@ var errSettingsChanged = errors.New("the Mailbox was edited during the login")
 //
 // When ctx ends, it returns at once. A login that has started by then still runs to its
 // answer in the background, because a rejection has to be recorded.
-func (r *Registry) SignIn(ctx context.Context, id string) (provider.Session, error) {
+func (r *Registry) SignIn(ctx context.Context, id store.MailboxID) (provider.Session, error) {
 	return r.connectAndLogin(ctx, id, false)
 }
 
 // Test signs in to the Mailbox with this ID, also when its login is marked as
 // rejected, and signs out again. It returns the same errors as SignIn.
-func (r *Registry) Test(ctx context.Context, id string) error {
+func (r *Registry) Test(ctx context.Context, id store.MailboxID) error {
 	session, err := r.connectAndLogin(ctx, id, true)
 	if err != nil {
 		return err
@@ -73,7 +73,7 @@ func (r *Registry) inBackground(ctx context.Context, login func() (provider.Sess
 
 // attempt is one call to SignIn or Test.
 type attempt struct {
-	mailboxID string
+	mailboxID store.MailboxID
 	// isTest makes it try credentials that the mail server has rejected.
 	isTest bool
 	turn   *turn
@@ -85,7 +85,7 @@ type attempt struct {
 // server at once, but the logins to one Mailbox take turns. Parallel requests would
 // otherwise all send a password that has stopped working, until the mail server locks
 // the account.
-func (r *Registry) connectAndLogin(ctx context.Context, id string, isTest bool) (provider.Session, error) {
+func (r *Registry) connectAndLogin(ctx context.Context, id store.MailboxID, isTest bool) (provider.Session, error) {
 	turn := r.turn(id)
 	call := attempt{mailboxID: id, isTest: isTest, turn: turn, endedBefore: turn.ended.Load()}
 	for {
@@ -158,7 +158,7 @@ func (r *Registry) reach(ctx context.Context, m store.Mailbox) (provider.Connect
 	return r.provider.Connect(ctx, provider.Settings{
 		Host:     m.Host,
 		Port:     m.Port,
-		TLSMode:  provider.TLSMode(m.TLSMode),
+		TLSMode:  m.TLSMode,
 		Username: m.Username,
 		Password: password,
 	})
@@ -240,7 +240,7 @@ func (t *turn) failureAfter(endedBefore, settingsVersion int64) error {
 }
 
 // turn returns the one turn of the Mailbox with this ID.
-func (r *Registry) turn(id string) *turn {
+func (r *Registry) turn(id store.MailboxID) *turn {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.turns[id] == nil {

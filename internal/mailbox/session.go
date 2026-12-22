@@ -7,6 +7,7 @@ import (
 
 	"github.com/yhagus/mail-poller/internal/clock"
 	"github.com/yhagus/mail-poller/internal/provider"
+	"github.com/yhagus/mail-poller/internal/store"
 )
 
 // ReadLimit is how long reading a Mailbox may take, from signing in to the last byte.
@@ -29,12 +30,12 @@ func WithinReadLimit[T any](ctx context.Context, after clock.After, read func(co
 // keeps the connection until it breaks.
 type Session struct {
 	registry  *Registry
-	mailboxID string
+	mailboxID store.MailboxID
 	connected provider.Session // Nil while there is no connection.
 }
 
 // Session returns a Session for the Mailbox with this ID. The caller must Close it.
-func (r *Registry) Session(id string) *Session {
+func (r *Registry) Session(id store.MailboxID) *Session {
 	return &Session{registry: r, mailboxID: id}
 }
 

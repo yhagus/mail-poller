@@ -13,6 +13,7 @@ import (
 	"github.com/yhagus/mail-poller/internal/config"
 	"github.com/yhagus/mail-poller/internal/mailbox"
 	"github.com/yhagus/mail-poller/internal/provider"
+	"github.com/yhagus/mail-poller/internal/store"
 )
 
 // The limits of a Poll, and what it uses unless told otherwise.
@@ -61,7 +62,7 @@ func New(mailboxes *mailbox.Registry, encryptionKey config.Secret, now func() ti
 
 // TakeBookmark returns a Bookmark for the current position in a folder of the Mailbox
 // with this ID.
-func (p *Poller) TakeBookmark(ctx context.Context, mailboxID, folder string) (string, error) {
+func (p *Poller) TakeBookmark(ctx context.Context, mailboxID store.MailboxID, folder string) (string, error) {
 	position, err := mailbox.WithinReadLimit(ctx, p.after, func(ctx context.Context) (provider.Position, error) {
 		session, err := p.mailboxes.SignIn(ctx, mailboxID)
 		if err != nil {
@@ -121,7 +122,7 @@ type Request struct {
 // front of the service has to be longer than that.
 //
 // It returns ErrBookmarkInvalid, and a *TimeoutError when nothing matched in time.
-func (p *Poller) Poll(ctx context.Context, mailboxID string, req Request) (provider.Message, error) {
+func (p *Poller) Poll(ctx context.Context, mailboxID store.MailboxID, req Request) (provider.Message, error) {
 	folder, position, err := p.bookmarks.open(mailboxID, req.Bookmark)
 	if err != nil {
 		return provider.Message{}, err

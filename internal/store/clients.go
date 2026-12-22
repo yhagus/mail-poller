@@ -17,10 +17,13 @@ var (
 	ErrClientRevoked = errors.New("the Client is revoked")
 )
 
+// ClientID is a client ID, which a Client signs its requests with.
+type ClientID string
+
 // Client is a registered Client.
 type Client struct {
-	// ID is the client ID. It is chosen by the caller of CreateClient and never changes.
-	ID         string
+	// ID is chosen by the caller of CreateClient and never changes.
+	ID         ClientID
 	Name       string
 	SecretHash []byte
 	// Mailboxes holds the names of the Mailboxes that the Client can use, sorted and
@@ -85,13 +88,13 @@ func (s *Store) Clients(ctx context.Context) ([]Client, error) {
 }
 
 // Client returns the Client with this client ID, or ErrNotFound.
-func (s *Store) Client(ctx context.Context, id string) (Client, error) {
+func (s *Store) Client(ctx context.Context, id ClientID) (Client, error) {
 	return findClient(ctx, s.db, id)
 }
 
 // ClientCanUse reports whether the Mailbox with the ID mailboxID is one of those that
 // the Client can use.
-func (s *Store) ClientCanUse(ctx context.Context, clientID, mailboxID string) (bool, error) {
+func (s *Store) ClientCanUse(ctx context.Context, clientID ClientID, mailboxID MailboxID) (bool, error) {
 	var usable bool
 	err := s.db.QueryRowContext(ctx,
 		"SELECT EXISTS (SELECT 1 FROM client_mailboxes WHERE client_id = ? AND mailbox_id = ?)", clientID, mailboxID,
@@ -106,7 +109,7 @@ func (s *Store) ClientCanUse(ctx context.Context, clientID, mailboxID string) (b
 // the Client with this client ID, and returns the result. It returns ErrNotFound,
 // ErrClientRevoked or ErrUnknownMailbox without saving anything. change runs inside
 // the transaction, so it must not wait for anything or use the store.
-func (s *Store) UpdateClient(ctx context.Context, id string, change func(*Client)) (Client, error) {
+func (s *Store) UpdateClient(ctx context.Context, id ClientID, change func(*Client)) (Client, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Client{}, fmt.Errorf("update Client: %v", err)
@@ -144,7 +147,7 @@ func (s *Store) UpdateClient(ctx context.Context, id string, change func(*Client
 
 // RevokeClient revokes the Client with this client ID and returns the result, or
 // ErrNotFound. It changes nothing when the Client is already revoked.
-func (s *Store) RevokeClient(ctx context.Context, id string, now time.Time) (Client, error) {
+func (s *Store) RevokeClient(ctx context.Context, id ClientID, now time.Time) (Client, error) {
 	_, err := s.db.ExecContext(ctx, "UPDATE clients SET revoked_at = @now, updated_at = @now WHERE id = @id AND revoked_at IS NULL",
 		sql.Named("now", now.UnixMilli()), sql.Named("id", id))
 	if err != nil {
@@ -154,7 +157,7 @@ func (s *Store) RevokeClient(ctx context.Context, id string, now time.Time) (Cli
 }
 
 // SetClientLastUsed saves when a Client was last used. It never moves that time back.
-func (s *Store) SetClientLastUsed(ctx context.Context, id string, usedAt time.Time) error {
+func (s *Store) SetClientLastUsed(ctx context.Context, id ClientID, usedAt time.Time) error {
 	_, err := s.db.ExecContext(ctx,
 		"UPDATE clients SET last_used_at = @at WHERE id = @id AND (last_used_at IS NULL OR last_used_at < @at)",
 		sql.Named("at", usedAt.UnixMilli()), sql.Named("id", id))
@@ -186,7 +189,7 @@ func addClientMailboxes(ctx context.Context, tx *sql.Tx, c Client) error {
 // findClient reads from the database, or from the transaction that is open.
 func findClient(ctx context.Context, from interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, id string) (Client, error) {
+}, id ClientID) (Client, error) {
 	c, err := scanClient(from.QueryRowContext(ctx, selectClients+"WHERE id = ?", id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Client{}, ErrNotFound

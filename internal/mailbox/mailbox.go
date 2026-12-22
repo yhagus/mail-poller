@@ -33,7 +33,7 @@ type Registry struct {
 	mu sync.Mutex
 	// turns has an entry for every Mailbox that was signed in to since startup. They are
 	// few and small, so those of deleted Mailboxes stay.
-	turns map[string]*turn
+	turns map[store.MailboxID]*turn
 }
 
 // NewRegistry returns a registry that keeps its Mailboxes in dataStore, reaches them
@@ -52,13 +52,13 @@ func NewRegistry(dataStore *store.Store, imap provider.Provider, encryptionKey c
 		now:          now,
 		running:      running,
 		cutOffLogins: cutOffLogins,
-		turns:        make(map[string]*turn),
+		turns:        make(map[store.MailboxID]*turn),
 	}, nil
 }
 
 // Create registers a Mailbox, or returns store.ErrNameTaken. It doesn't connect.
 func (r *Registry) Create(ctx context.Context, name string, settings provider.Settings) (store.Mailbox, error) {
-	id := rand.Text()
+	id := store.MailboxID(rand.Text())
 	now := store.Timestamp(r.now())
 	m := store.Mailbox{
 		ID:                id,
@@ -66,7 +66,7 @@ func (r *Registry) Create(ctx context.Context, name string, settings provider.Se
 		Provider:          ProviderIMAP,
 		Host:              settings.Host,
 		Port:              settings.Port,
-		TLSMode:           string(settings.TLSMode),
+		TLSMode:           settings.TLSMode,
 		Username:          settings.Username,
 		EncryptedPassword: r.passwords.encrypt(id, settings.Password),
 		SettingsVersion:   1,
@@ -95,7 +95,7 @@ type Change struct {
 //
 // A new password makes the login status unknown again. Without one, a rejected login
 // stays rejected, whatever else changes.
-func (r *Registry) Update(ctx context.Context, id string, change Change) (store.Mailbox, error) {
+func (r *Registry) Update(ctx context.Context, id store.MailboxID, change Change) (store.Mailbox, error) {
 	var encryptedPassword []byte
 	if change.Password != nil {
 		encryptedPassword = r.passwords.encrypt(id, change.Password)
@@ -105,7 +105,7 @@ func (r *Registry) Update(ctx context.Context, id string, change Change) (store.
 		setIfGiven(&m.Name, change.Name)
 		setIfGiven(&m.Host, change.Host)
 		setIfGiven(&m.Port, change.Port)
-		setIfGiven(&m.TLSMode, (*string)(change.TLSMode))
+		setIfGiven(&m.TLSMode, change.TLSMode)
 		setIfGiven(&m.Username, change.Username)
 		m.UpdatedAt = store.Timestamp(r.now())
 

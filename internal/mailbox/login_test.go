@@ -47,7 +47,7 @@ func newRegistry(t *testing.T, reach provider.Provider) *mailbox.Registry {
 }
 
 // create registers a Mailbox with this password on server and returns its ID.
-func create(t *testing.T, registry *mailbox.Registry, server *imaptest.Server, password string) string {
+func create(t *testing.T, registry *mailbox.Registry, server *imaptest.Server, password string) store.MailboxID {
 	t.Helper()
 	m, err := registry.Create(t.Context(), "signup", provider.Settings{
 		Host:     imaptest.Host,
@@ -95,7 +95,7 @@ func inParallel(signIn func() error) []error {
 	return errs
 }
 
-func signInOnce(ctx context.Context, registry *mailbox.Registry, id string) error {
+func signInOnce(ctx context.Context, registry *mailbox.Registry, id store.MailboxID) error {
 	session, err := registry.SignIn(ctx, id)
 	if err != nil {
 		return err

@@ -44,25 +44,25 @@ func activityOf(r *http.Request) *activity {
 
 // setClient names the Client that acts, or that the administrator acts on. It must
 // be a Client that exists: rejected credentials can hold a secret in the wrong field.
-func (act *activity) setClient(id, name string) {
-	act.entry.ClientID, act.entry.ClientName = id, name
+func (a *activity) setClient(id store.ClientID, name string) {
+	a.entry.ClientID, a.entry.ClientName = id, name
 }
 
 // setMailbox names the Mailbox the action is about.
-func (act *activity) setMailbox(name string) {
-	act.entry.Mailbox = name
+func (a *activity) setMailbox(name string) {
+	a.entry.Mailbox = name
 }
 
 // setFilter adds a filter the action used, such as a Poll's recipient or timeout.
 // An empty string means that the filter wasn't used and isn't added.
-func (act *activity) setFilter(name string, value any) {
+func (a *activity) setFilter(name string, value any) {
 	if value == "" {
 		return
 	}
-	if act.entry.Filters == nil {
-		act.entry.Filters = make(map[string]any)
+	if a.entry.Filters == nil {
+		a.entry.Filters = make(map[string]any)
 	}
-	act.entry.Filters[name] = value
+	a.entry.Filters[name] = value
 }
 
 // record wraps next so that each request to it creates one entry in the Activity
@@ -125,8 +125,8 @@ type activityEntry struct {
 }
 
 type activityClient struct {
-	ClientID string `json:"clientId"`
-	Name     string `json:"name"`
+	ClientID store.ClientID `json:"clientId"`
+	Name     string         `json:"name"`
 }
 
 func newActivityEntry(entry store.ActivityEntry) activityEntry {

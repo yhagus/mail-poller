@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/yhagus/mail-poller/internal/provider"
 )
 
 // ErrNameTaken means that another record already has the name.
@@ -22,15 +24,18 @@ const (
 	LoginRejected LoginStatus = "rejected"
 )
 
+// MailboxID identifies a Mailbox. It stays the same when the Mailbox is renamed.
+type MailboxID string
+
 // Mailbox is a registered Mailbox.
 type Mailbox struct {
 	// ID is chosen by the caller of CreateMailbox and never changes.
-	ID       string
+	ID       MailboxID
 	Name     string
 	Provider string
 	Host     string
 	Port     int
-	TLSMode  string
+	TLSMode  provider.TLSMode
 	Username string
 	// EncryptedPassword is kept as it is. The store can't read it.
 	EncryptedPassword []byte
@@ -91,7 +96,7 @@ func (s *Store) Mailboxes(ctx context.Context) ([]Mailbox, error) {
 }
 
 // Mailbox returns the Mailbox with this ID, or ErrNotFound.
-func (s *Store) Mailbox(ctx context.Context, id string) (Mailbox, error) {
+func (s *Store) Mailbox(ctx context.Context, id MailboxID) (Mailbox, error) {
 	return findMailbox(s.db.QueryRowContext(ctx, selectMailboxes+"WHERE id = ?", id))
 }
 
@@ -103,7 +108,7 @@ func (s *Store) MailboxByName(ctx context.Context, name string) (Mailbox, error)
 // UpdateMailbox applies change to the Mailbox with this ID and returns the result. It
 // returns ErrNotFound or ErrNameTaken without saving anything. change runs inside the
 // transaction, so it must not wait for anything or use the store.
-func (s *Store) UpdateMailbox(ctx context.Context, id string, change func(*Mailbox)) (Mailbox, error) {
+func (s *Store) UpdateMailbox(ctx context.Context, id MailboxID, change func(*Mailbox)) (Mailbox, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Mailbox{}, fmt.Errorf("update Mailbox: %v", err)
@@ -142,7 +147,7 @@ func (s *Store) UpdateMailbox(ctx context.Context, id string, change func(*Mailb
 
 // SetLoginStatus saves how a login ended. It does nothing when the Mailbox is gone or
 // its settings are no longer the version that the login used.
-func (s *Store) SetLoginStatus(ctx context.Context, id string, settingsVersion int64, status LoginStatus) error {
+func (s *Store) SetLoginStatus(ctx context.Context, id MailboxID, settingsVersion int64, status LoginStatus) error {
 	_, err := s.db.ExecContext(ctx,
 		"UPDATE mailboxes SET login_status = ? WHERE id = ? AND settings_version = ?", status, id, settingsVersion)
 	if err != nil {
@@ -153,7 +158,7 @@ func (s *Store) SetLoginStatus(ctx context.Context, id string, settingsVersion i
 
 // DeleteMailbox deletes a Mailbox with its encrypted password. Deleting one that is
 // already gone is not an error.
-func (s *Store) DeleteMailbox(ctx context.Context, id string) error {
+func (s *Store) DeleteMailbox(ctx context.Context, id MailboxID) error {
 	if _, err := s.db.ExecContext(ctx, "DELETE FROM mailboxes WHERE id = ?", id); err != nil {
 		return fmt.Errorf("delete Mailbox: %v", err)
 	}

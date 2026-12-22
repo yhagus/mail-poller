@@ -46,17 +46,17 @@ type rawMessage struct {
 }
 
 // header decodes the header. What is malformed is skipped.
-func (raw rawMessage) header(validity uint32) provider.Header {
-	fields, _ := splitHeader(raw.content)
-	return raw.decodeHeader(fields, validity)
+func (r rawMessage) header(validity uint32) provider.Header {
+	fields, _ := splitHeader(r.content)
+	return r.decodeHeader(fields, validity)
 }
 
-func (raw rawMessage) decodeHeader(fields message.Header, validity uint32) provider.Header {
+func (r rawMessage) decodeHeader(fields message.Header, validity uint32) provider.Header {
 	header := provider.Header{
-		Position:   provider.Position{Validity: validity, Number: raw.number},
+		Position:   provider.Position{Validity: validity, Number: r.number},
 		Recipients: append(addressesIn(fields, "To"), addressesIn(fields, "Cc")...),
 		Subject:    decodeWords(fields.Get("Subject")),
-		ReceivedAt: raw.receivedAt.UTC(),
+		ReceivedAt: r.receivedAt.UTC(),
 	}
 	if senders := addressesIn(fields, "From"); len(senders) > 0 {
 		header.Sender = &senders[0]
@@ -70,8 +70,8 @@ func (raw rawMessage) decodeHeader(fields message.Header, validity uint32) provi
 }
 
 // message decodes the Message. What is malformed is skipped.
-func (raw rawMessage) message(validity uint32) provider.Message {
-	fields, body := splitHeader(raw.content)
+func (r rawMessage) message(validity uint32) provider.Message {
+	fields, body := splitHeader(r.content)
 	var text, html []string // Of every part, in order.
 
 	// An unknown character set or transfer encoding is an error, but the part is there and
@@ -92,7 +92,7 @@ func (raw rawMessage) message(validity uint32) provider.Message {
 		}
 		return nil
 	})
-	return provider.Message{Header: raw.decodeHeader(fields, validity), Text: joinParts(text), HTML: joinParts(html)}
+	return provider.Message{Header: r.decodeHeader(fields, validity), Text: joinParts(text), HTML: joinParts(html)}
 }
 
 // splitHeader returns the header fields of content and its body. It skips lines that

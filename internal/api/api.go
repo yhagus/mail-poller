@@ -66,21 +66,21 @@ func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry,
 		http.MethodPost: a.adminAction("mailbox_create", a.createMailbox),
 	})
 	a.route("/api/v1/admin/mailboxes/{name}", methods{
-		http.MethodGet:    a.mailboxAction("mailbox_read", a.readMailbox),
-		http.MethodPatch:  a.mailboxAction("mailbox_update", a.updateMailbox),
-		http.MethodDelete: a.mailboxAction("mailbox_delete", a.deleteMailbox),
+		http.MethodGet:    a.adminMailboxAction("mailbox_read", a.readMailbox),
+		http.MethodPatch:  a.adminMailboxAction("mailbox_update", a.updateMailbox),
+		http.MethodDelete: a.adminMailboxAction("mailbox_delete", a.deleteMailbox),
 	})
 	a.route("/api/v1/admin/mailboxes/{name}/connection-test", methods{
-		http.MethodPost: a.mailboxAction("mailbox_test", a.testMailbox),
+		http.MethodPost: a.adminMailboxAction("mailbox_test", a.testMailbox),
 	})
 	a.route("/api/v1/admin/mailboxes/{name}/folders", methods{
-		http.MethodGet: a.mailboxAction("folder_list", a.listFolders),
+		http.MethodGet: a.adminMailboxAction("folder_list", a.listFolders),
 	})
 	a.route("/api/v1/admin/mailboxes/{name}/messages", methods{
-		http.MethodGet: a.mailboxAction("message_list", a.listMessages),
+		http.MethodGet: a.adminMailboxAction("message_list", a.listMessages),
 	})
 	a.route("/api/v1/admin/mailboxes/{name}/messages/{id}", methods{
-		http.MethodGet: a.mailboxAction("message_read", a.readMessage),
+		http.MethodGet: a.adminMailboxAction("message_read", a.readMessage),
 	})
 	a.route("/api/v1/admin/connection-test", methods{http.MethodPost: a.adminAction("mailbox_test", a.testSettings)})
 	a.route("/api/v1/admin/clients", methods{
