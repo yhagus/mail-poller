@@ -19,6 +19,12 @@ const (
 // error code the caller got.
 const outcomeOK = "ok"
 
+// The page size of the Activity log.
+const (
+	defaultActivityLimit = 50
+	maxActivityLimit     = 200
+)
+
 // activity is the Activity log entry of a request that is still running. A handler
 // adds what only it knows; record fills in the rest.
 //
@@ -189,13 +195,13 @@ func readActivityFilter(r *http.Request) (store.ActivityFilter, error) {
 	if filter.To, err = queryTime(query, "to"); err != nil {
 		return none, err
 	}
-	if filter.Limit, err = queryLimit(query); err != nil {
+	if filter.Limit, err = queryLimit(query, defaultActivityLimit, maxActivityLimit); err != nil {
 		return none, err
 	}
 	if cursor := query.Get("cursor"); cursor != "" {
 		filter.After, err = strconv.ParseInt(cursor, 10, 64)
 		if err != nil || filter.After <= 0 {
-			return none, invalidField("cursor", `"cursor" must be the nextCursor of an earlier page.`)
+			return none, errInvalidCursor
 		}
 	}
 	return filter, nil

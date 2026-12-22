@@ -17,6 +17,7 @@ import (
 	"github.com/yhagus/mail-poller/internal/mailbox"
 	"github.com/yhagus/mail-poller/internal/polling"
 	"github.com/yhagus/mail-poller/internal/ratelimit"
+	"github.com/yhagus/mail-poller/internal/reading"
 	"github.com/yhagus/mail-poller/internal/store"
 )
 
@@ -26,6 +27,7 @@ type API struct {
 	store          *store.Store
 	mailboxes      *mailbox.Registry
 	poller         *polling.Poller
+	reader         *reading.Reader
 	logger         *slog.Logger
 	now            func() time.Time
 	adminPassword  config.Secret
@@ -36,14 +38,15 @@ type API struct {
 	clientLimiter *ratelimit.Limiter
 }
 
-// New returns the API on top of dataStore, mailboxes and poller, which must share that
-// store. now is the clock behind every expiry.
-func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry, poller *polling.Poller, logger *slog.Logger, now func() time.Time) *API {
+// New returns the API on top of dataStore, mailboxes, poller and reader, which must share
+// that store. now is the clock behind every expiry.
+func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry, poller *polling.Poller, reader *reading.Reader, logger *slog.Logger, now func() time.Time) *API {
 	a := &API{
 		mux:            http.NewServeMux(),
 		store:          dataStore,
 		mailboxes:      mailboxes,
 		poller:         poller,
+		reader:         reader,
 		logger:         logger,
 		now:            now,
 		adminPassword:  slices.Clone(cfg.AdminPassword),
@@ -69,6 +72,15 @@ func New(cfg config.Config, dataStore *store.Store, mailboxes *mailbox.Registry,
 	})
 	a.route("/api/v1/admin/mailboxes/{name}/connection-test", methods{
 		http.MethodPost: a.mailboxAction("mailbox_test", a.testMailbox),
+	})
+	a.route("/api/v1/admin/mailboxes/{name}/folders", methods{
+		http.MethodGet: a.mailboxAction("folder_list", a.listFolders),
+	})
+	a.route("/api/v1/admin/mailboxes/{name}/messages", methods{
+		http.MethodGet: a.mailboxAction("message_list", a.listMessages),
+	})
+	a.route("/api/v1/admin/mailboxes/{name}/messages/{id}", methods{
+		http.MethodGet: a.mailboxAction("message_read", a.readMessage),
 	})
 	a.route("/api/v1/admin/connection-test", methods{http.MethodPost: a.adminAction("mailbox_test", a.testSettings)})
 	a.route("/api/v1/admin/clients", methods{

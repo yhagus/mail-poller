@@ -57,6 +57,11 @@ var (
 		code:    "folder_not_found",
 		message: "The Mailbox has no folder with this name, or it can't be opened.",
 	}
+	errMessageNotFound = &apiError{
+		status:  http.StatusNotFound,
+		code:    "message_not_found",
+		message: "The folder has no Message with this ID any more. It may have been moved or deleted.",
+	}
 	errBookmarkInvalid = &apiError{
 		status: http.StatusConflict,
 		code:   "bookmark_invalid",

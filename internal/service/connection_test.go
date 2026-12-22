@@ -20,10 +20,11 @@ import (
 	"github.com/yhagus/mail-poller/internal/imaptest"
 )
 
-// startIMAP runs a mail server until the test ends.
-func startIMAP(t *testing.T) *imaptest.Server {
+// startIMAP runs a mail server until the test ends. without names capabilities that it
+// should lack.
+func startIMAP(t *testing.T, without ...imap.Cap) *imaptest.Server {
 	t.Helper()
-	server, err := imaptest.Start(t.Output())
+	server, err := imaptest.Start(t.Output(), without...)
 	if err != nil {
 		t.Fatal(err)
 	}

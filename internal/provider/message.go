@@ -2,9 +2,6 @@ package provider
 
 import "time"
 
-// Inbox is the name of the folder that new Messages arrive in, with every Provider.
-const Inbox = "INBOX"
-
 // Position is a place in a folder. The mail server numbers Messages in the order they
 // arrive, so no clock is involved.
 type Position struct {
@@ -26,6 +23,12 @@ type Header struct {
 	DeliveredTo []string
 	Subject     string
 	ReceivedAt  time.Time // When it arrived, by the mail server's clock.
+}
+
+// Page is a part of the Messages in a folder, newest first.
+type Page struct {
+	Headers  []Header
+	HasOlder bool // Whether the folder has Messages older than these.
 }
 
 // Address is an email address, with the name written next to it if there is one.

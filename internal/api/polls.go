@@ -35,8 +35,7 @@ func (a *API) takeBookmark(w http.ResponseWriter, r *http.Request, _ store.Clien
 	folder := provider.Inbox
 	if fields.Folder != nil {
 		if !validFolder(*fields.Folder) {
-			return invalidField("folder", fmt.Sprintf(`"folder" must have 1 to %d characters, without line breaks. `+
-				`Leave it out for the Inbox.`, maxFolderLength))
+			return errInvalidFolder
 		}
 		folder = *fields.Folder
 	}
@@ -47,6 +46,9 @@ func (a *API) takeBookmark(w http.ResponseWriter, r *http.Request, _ store.Clien
 	writeJSON(w, http.StatusOK, map[string]string{"bookmark": bookmark})
 	return nil
 }
+
+var errInvalidFolder = invalidField("folder", fmt.Sprintf(`"folder" must have 1 to %d characters, without line breaks. `+
+	`Leave it out for the Inbox.`, maxFolderLength))
 
 func validFolder(name string) bool {
 	return name != "" &&
