@@ -34,7 +34,7 @@ func run() error {
 	defer stop()
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	running, err := service.Start(ctx, cfg, service.Options{Logger: logger, Now: time.Now})
+	running, err := service.Start(ctx, cfg, service.Options{Logger: logger, Now: time.Now, After: time.After})
 	if err != nil {
 		return err
 	}
