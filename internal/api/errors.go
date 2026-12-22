@@ -21,6 +21,8 @@ type apiError struct {
 	details any // Left out of the response when nil.
 	// retryAfter fills the Retry-After header when it isn't 0.
 	retryAfter time.Duration
+	// challenge fills the WWW-Authenticate header when it isn't empty.
+	challenge string
 }
 
 func (e *apiError) Error() string {
@@ -43,10 +45,31 @@ var (
 		code:    "internal_error",
 		message: "Something went wrong in the service. Its log has the cause.",
 	}
+	// errMailboxNotFound also answers a Client that can't use the Mailbox, without
+	// telling it that the Mailbox exists.
 	errMailboxNotFound = &apiError{
 		status:  http.StatusNotFound,
 		code:    "mailbox_not_found",
-		message: "There is no Mailbox with this name.",
+		message: "There is no Mailbox with this name that you can use.",
+	}
+	errClientNotFound = &apiError{
+		status:  http.StatusNotFound,
+		code:    "client_not_found",
+		message: "There is no Client with this client ID.",
+	}
+	// errClientUnauthorized is for the endpoints that Clients use. It doesn't tell what
+	// is wrong with the credentials.
+	errClientUnauthorized = &apiError{
+		status: http.StatusUnauthorized,
+		code:   "unauthorized",
+		message: "Send a client ID and client secret with HTTP Basic authentication. " +
+			"They are missing or wrong, or the Client is revoked.",
+		challenge: `Basic realm="Mail Poller", charset="UTF-8"`,
+	}
+	errClientRevoked = &apiError{
+		status:  http.StatusConflict,
+		code:    "client_revoked",
+		message: "This Client is revoked, which is final. Create a new one instead.",
 	}
 	errLoginRejected = &apiError{
 		status:  http.StatusBadGateway,
@@ -98,7 +121,7 @@ func missingField(field string) *apiError {
 	return invalidField(field, fmt.Sprintf("%q is required.", field))
 }
 
-// unauthorized reports missing or wrong credentials.
+// unauthorized reports a missing session or a wrong password.
 func unauthorized(message string) *apiError {
 	return &apiError{status: http.StatusUnauthorized, code: "unauthorized", message: message}
 }
@@ -122,6 +145,9 @@ func writeError(w http.ResponseWriter, err *apiError) {
 	if err.retryAfter > 0 {
 		seconds := math.Ceil(err.retryAfter.Seconds())
 		w.Header().Set("Retry-After", strconv.Itoa(int(seconds)))
+	}
+	if err.challenge != "" {
+		w.Header().Set("WWW-Authenticate", err.challenge)
 	}
 	writeJSON(w, err.status, map[string]errorBody{
 		"error": {Code: err.code, Message: err.message, Details: err.details},
