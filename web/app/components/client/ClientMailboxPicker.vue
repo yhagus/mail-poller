@@ -4,7 +4,7 @@ defineProps<{ error?: string }>()
 /** Names of the chosen Mailboxes. */
 const selected = defineModel<string[]>({ required: true })
 
-const { data, status, error: loadError, refresh } = useApiFetch<{ mailboxes: { name: string }[] }>('/mailboxes')
+const { data, status, error: loadError, refresh } = useMailboxList()
 const names = computed(() => data.value?.mailboxes.map(mailbox => mailbox.name) ?? [])
 const isNothingRegistered = computed(() => status.value === 'success' && names.value.length === 0)
 </script>
