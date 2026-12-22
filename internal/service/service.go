@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yhagus/mail-poller/internal/api"
+	"github.com/yhagus/mail-poller/internal/clock"
 	"github.com/yhagus/mail-poller/internal/config"
 	"github.com/yhagus/mail-poller/internal/dashboard"
 	"github.com/yhagus/mail-poller/internal/mailbox"
@@ -34,8 +35,8 @@ type Options struct {
 	Logger *slog.Logger
 	// Now is the clock behind every stored time and every expiry.
 	Now func() time.Time
-	// After waits on the same clock, as time.After does.
-	After func(time.Duration) <-chan time.Time
+	// After waits on the same clock.
+	After clock.After
 }
 
 // Service is a running service.

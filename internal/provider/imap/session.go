@@ -83,10 +83,13 @@ func (s *session) headers(ctx context.Context, messages goimap.NumSet, validity 
 	headers, err := fetch(ctx, s.link, messages, section, maxHeaderBytes, func(raw rawMessage) provider.Header {
 		return raw.header(validity)
 	})
+	if err != nil {
+		return nil, err
+	}
 	slices.SortFunc(headers, func(a, b provider.Header) int {
 		return cmp.Compare(a.Position.Number, b.Position.Number)
 	})
-	return headers, err
+	return headers, nil
 }
 
 // Message implements provider.Session.

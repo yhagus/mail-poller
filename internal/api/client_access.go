@@ -104,7 +104,7 @@ func (a *API) authenticateClient(r *http.Request) (store.Client, error) {
 // saveLastUse saves that c is used now, unless the saved time is recent enough. A
 // failure goes to the console only, because it is no reason to refuse the request.
 func (a *API) saveLastUse(ctx context.Context, c store.Client) {
-	now := a.storedNow()
+	now := store.Timestamp(a.now())
 	if now.Sub(c.LastUsedAt) < lastUsedPrecision {
 		return
 	}

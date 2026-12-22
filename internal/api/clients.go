@@ -119,7 +119,7 @@ func (a *API) createClient(w http.ResponseWriter, r *http.Request, _ session) er
 	if err := fields.validateName(); err != nil {
 		return err
 	}
-	now := a.storedNow()
+	now := store.Timestamp(a.now())
 	secret := newSecret()
 	created := store.Client{
 		ID:         rand.Text(),
@@ -158,7 +158,7 @@ func (a *API) updateClient(w http.ResponseWriter, r *http.Request, c store.Clien
 		if fields.Mailboxes != nil {
 			c.Mailboxes = sortedUnique(fields.Mailboxes)
 		}
-		c.UpdatedAt = a.storedNow()
+		c.UpdatedAt = store.Timestamp(a.now())
 	})
 	if err != nil {
 		return clientError(err)
@@ -172,7 +172,7 @@ func (a *API) replaceClientSecret(w http.ResponseWriter, r *http.Request, c stor
 	secret := newSecret()
 	updated, err := a.store.UpdateClient(r.Context(), c.ID, func(c *store.Client) {
 		c.SecretHash = hashSecret(secret)
-		c.UpdatedAt = a.storedNow()
+		c.UpdatedAt = store.Timestamp(a.now())
 	})
 	if err != nil {
 		return clientError(err)
@@ -183,17 +183,12 @@ func (a *API) replaceClientSecret(w http.ResponseWriter, r *http.Request, c stor
 
 // revokeClient ends a Client's access for good. Doing it twice is not an error.
 func (a *API) revokeClient(w http.ResponseWriter, r *http.Request, c store.Client) error {
-	revoked, err := a.store.RevokeClient(r.Context(), c.ID, a.storedNow())
+	revoked, err := a.store.RevokeClient(r.Context(), c.ID, store.Timestamp(a.now()))
 	if err != nil {
 		return clientError(err)
 	}
 	writeJSON(w, http.StatusOK, newClientResponse(revoked))
 	return nil
-}
-
-// storedNow returns the current time as the store keeps it.
-func (a *API) storedNow() time.Time {
-	return a.now().UTC().Truncate(time.Millisecond)
 }
 
 func sortedUnique(names []string) []string {

@@ -59,7 +59,7 @@ func NewRegistry(dataStore *store.Store, imap provider.Provider, encryptionKey c
 // Create registers a Mailbox, or returns store.ErrNameTaken. It doesn't connect.
 func (r *Registry) Create(ctx context.Context, name string, settings provider.Settings) (store.Mailbox, error) {
 	id := rand.Text()
-	now := r.now().UTC().Truncate(time.Millisecond) // As the store keeps it.
+	now := store.Timestamp(r.now())
 	m := store.Mailbox{
 		ID:                id,
 		Name:              name,
@@ -107,7 +107,7 @@ func (r *Registry) Update(ctx context.Context, id string, change Change) (store.
 		setIfGiven(&m.Port, change.Port)
 		setIfGiven(&m.TLSMode, (*string)(change.TLSMode))
 		setIfGiven(&m.Username, change.Username)
-		m.UpdatedAt = r.now().UTC().Truncate(time.Millisecond)
+		m.UpdatedAt = store.Timestamp(r.now())
 
 		switch {
 		case encryptedPassword != nil:

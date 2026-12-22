@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	_ "modernc.org/sqlite" // Registers the "sqlite" driver, which needs no cgo.
 )
@@ -48,6 +49,11 @@ func Open(ctx context.Context, path string) (*Store, error) {
 		return nil, errors.Join(fmt.Errorf("migrate data file %s: %v", path, err), s.Close())
 	}
 	return s, nil
+}
+
+// Timestamp returns t as the store keeps it: in UTC, and in whole milliseconds.
+func Timestamp(t time.Time) time.Time {
+	return t.UTC().Truncate(time.Millisecond)
 }
 
 // Close releases the data file.

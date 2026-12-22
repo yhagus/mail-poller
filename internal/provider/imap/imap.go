@@ -32,14 +32,14 @@ const (
 // Provider reaches Mailboxes over IMAP.
 type Provider struct {
 	authorities *x509.CertPool
-	after       func(time.Duration) <-chan time.Time
+	after       clock.After
 }
 
 var _ provider.Provider = (*Provider)(nil)
 
 // New returns a Provider that accepts only certificates signed by authorities. after is
-// the clock behind its time limits, as time.After is.
-func New(authorities *x509.CertPool, after func(time.Duration) <-chan time.Time) *Provider {
+// the clock behind its time limits.
+func New(authorities *x509.CertPool, after clock.After) *Provider {
 	return &Provider{authorities: authorities, after: after}
 }
 
@@ -47,7 +47,7 @@ func New(authorities *x509.CertPool, after func(time.Duration) <-chan time.Time)
 type link struct {
 	conn   net.Conn
 	client *imapclient.Client
-	after  func(time.Duration) <-chan time.Time
+	after  clock.After
 }
 
 // Connect implements provider.Provider.

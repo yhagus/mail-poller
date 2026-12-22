@@ -4,33 +4,23 @@ package reading
 
 import (
 	"context"
-	"errors"
-	"time"
 
 	"github.com/yhagus/mail-poller/internal/clock"
+	"github.com/yhagus/mail-poller/internal/mailbox"
 	"github.com/yhagus/mail-poller/internal/provider"
 )
 
-// readLimit is how long one method may take, from signing in to the last byte.
-const readLimit = 30 * time.Second
-
-// Mailboxes signs in to Mailboxes.
-type Mailboxes interface {
-	// Connect signs in to the Mailbox with this ID. The caller must Close the session.
-	Connect(ctx context.Context, mailboxID string) (provider.Session, error)
-}
-
 // Reader reads Mailboxes. It is safe for concurrent use.
 //
-// Its methods return the errors of package provider and those of Mailboxes as they are,
-// and the error of a ctx that ended first.
+// Its methods return the errors of package provider and of mailbox.Registry as they
+// are, and the error of a ctx that ended first.
 type Reader struct {
-	mailboxes Mailboxes
-	after     func(time.Duration) <-chan time.Time
+	mailboxes *mailbox.Registry
+	after     clock.After
 }
 
-// New returns a Reader. after is the clock behind its time limit, as time.After is.
-func New(mailboxes Mailboxes, after func(time.Duration) <-chan time.Time) *Reader {
+// New returns a Reader. after is the clock behind its time limit.
+func New(mailboxes *mailbox.Registry, after clock.After) *Reader {
 	return &Reader{mailboxes: mailboxes, after: after}
 }
 
@@ -57,30 +47,15 @@ func (r *Reader) Message(ctx context.Context, mailboxID, folder string, position
 	})
 }
 
-// read returns what step reads from the Mailbox with this ID, within readLimit.
-//
-// When step can't read, that says little about the server: the connection can also be of
-// no use because somebody changed the folder just then. So it tries once more on another
-// one. It doesn't sign in again when signing in is what failed.
+// read returns what step reads from the Mailbox with this ID, within mailbox.ReadLimit.
 func read[T any](ctx context.Context, r *Reader, mailboxID string, step func(context.Context, provider.Session) (T, error)) (T, error) {
-	limited, cancel := clock.WithTimeout(ctx, readLimit, r.after)
-	defer cancel()
-	try := func() (value T, connected bool, err error) {
-		session, err := r.mailboxes.Connect(limited, mailboxID)
-		if err != nil {
-			return value, false, err
-		}
+	return mailbox.WithinReadLimit(ctx, r.after, func(ctx context.Context) (value T, err error) {
+		session := r.mailboxes.Session(mailboxID)
 		defer session.Close()
-		value, err = step(limited, session)
-		return value, true, err
-	}
-
-	value, connected, err := try()
-	if connected && errors.Is(err, provider.ErrUnreachable) {
-		value, _, err = try()
-	}
-	if err != nil && ctx.Err() == nil && limited.Err() != nil {
-		err = provider.ErrUnreachable
-	}
-	return value, err
+		err = session.Read(ctx, func(connected provider.Session) (err error) {
+			value, err = step(ctx, connected)
+			return err
+		})
+		return value, err
+	})
 }

@@ -13,7 +13,7 @@ import (
 // edited since.
 var errSettingsChanged = errors.New("the Mailbox was edited during the login")
 
-// Connect signs in to the Mailbox with this ID. The caller must Close the session.
+// SignIn signs in to the Mailbox with this ID. The caller must Close the session.
 //
 // It never tries credentials that the mail server has rejected: until the password is
 // replaced or Test succeeds, it returns provider.ErrLoginRejected. Its other errors are
@@ -21,14 +21,14 @@ var errSettingsChanged = errors.New("the Mailbox was edited during the login")
 //
 // When ctx ends, it returns at once. A login that has started by then still runs to its
 // answer in the background, because a rejection has to be recorded.
-func (r *Registry) Connect(ctx context.Context, id string) (provider.Session, error) {
-	return r.signIn(ctx, id, false)
+func (r *Registry) SignIn(ctx context.Context, id string) (provider.Session, error) {
+	return r.connectAndLogin(ctx, id, false)
 }
 
 // Test signs in to the Mailbox with this ID, also when its login is marked as
-// rejected, and signs out again. It returns the same errors as Connect.
+// rejected, and signs out again. It returns the same errors as SignIn.
 func (r *Registry) Test(ctx context.Context, id string) error {
-	session, err := r.signIn(ctx, id, true)
+	session, err := r.connectAndLogin(ctx, id, true)
 	if err != nil {
 		return err
 	}
@@ -71,7 +71,7 @@ func (r *Registry) inBackground(ctx context.Context, login func() (provider.Sess
 	}
 }
 
-// attempt is one call to Connect or Test.
+// attempt is one call to SignIn or Test.
 type attempt struct {
 	mailboxID string
 	// isTest makes it try credentials that the mail server has rejected.
@@ -81,11 +81,11 @@ type attempt struct {
 	endedBefore int64
 }
 
-// signIn reaches the mail server and then logs in. Any number of calls can reach the
+// connectAndLogin reaches the mail server and then logs in. Any number of calls can reach the
 // server at once, but the logins to one Mailbox take turns. Parallel requests would
 // otherwise all send a password that has stopped working, until the mail server locks
 // the account.
-func (r *Registry) signIn(ctx context.Context, id string, isTest bool) (provider.Session, error) {
+func (r *Registry) connectAndLogin(ctx context.Context, id string, isTest bool) (provider.Session, error) {
 	turn := r.turn(id)
 	call := attempt{mailboxID: id, isTest: isTest, turn: turn, endedBefore: turn.ended.Load()}
 	for {
