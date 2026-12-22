@@ -398,16 +398,19 @@ func TestPollTimeoutSaysWhatWasUsed(t *testing.T) {
 	}
 	res := <-answered
 	want := map[string]any{
-		"filters":          map[string]any{"recipient": nil, "sender": nil, "subject": nil, "timeoutSeconds": 60.0, "intervalSeconds": 3.0},
+		"filters":          map[string]any{"recipient": nil, "sender": nil, "subject": nil, "linkDomain": nil, "linkText": nil, "timeoutSeconds": 60.0, "intervalSeconds": 3.0},
 		"rejectedMessages": 0.0,
 	}
 	if got := res.wantError(http.StatusRequestTimeout, "poll_timeout"); !reflect.DeepEqual(got, want) {
 		t.Errorf("details = %v, want %v", got, want)
 	}
 
-	filters := map[string]any{"recipient": "QA+7@example.test", "sender": "a@shop.example", "subject": "Kode"}
+	filters := map[string]any{
+		"recipient": "QA+7@example.test", "sender": "a@shop.example", "subject": "Kode", "linkDomain": "shop.example", "linkText": "Verifikasi",
+	}
 	want["filters"] = map[string]any{
-		"recipient": "QA+7@example.test", "sender": "a@shop.example", "subject": "Kode", "timeoutSeconds": 0.0, "intervalSeconds": 3.0,
+		"recipient": "QA+7@example.test", "sender": "a@shop.example", "subject": "Kode", "linkDomain": "shop.example", "linkText": "Verifikasi",
+		"timeoutSeconds": 0.0, "intervalSeconds": 3.0,
 	}
 	res = f.pollOnce(func() {}, filters)
 	if got := res.wantError(http.StatusRequestTimeout, "poll_timeout"); !reflect.DeepEqual(got, want) {
@@ -808,20 +811,28 @@ func TestPollsAreRecordedWithoutWhatTheyRead(t *testing.T) {
 	bookmark := f.bookmark(nil)
 	f.caller.request("POST", bookmarksPath("signup"), map[string]any{"folder": "nowhere"}, as(f.client)).
 		wantError(http.StatusNotFound, "folder_not_found")
-	filters := map[string]any{"recipient": "qa@example.test", "sender": "noreply@shop.example", "subject": "kode"}
-	fields := map[string]any{"bookmark": bookmark, "intervalSeconds": 5}
+	filters := map[string]any{
+		"recipient": "qa@example.test", "sender": "noreply@shop.example", "subject": "kode", "linkDomain": "shop.example", "linkText": "open",
+	}
+	fields := map[string]any{"bookmark": bookmark, "intervalSeconds": 5, "otpPattern": "hidden-pattern|(\\d{6})"}
 	maps.Copy(fields, filters)
 
 	answered := f.startPoll(fields)
 	f.nextCheck(5 * time.Second)
 	f.clock.waitForTimerIn(t, 5*time.Second)
-	f.deliver("INBOX", mailTo("qa@example.test", "Kode hidden-subject")+"hidden-body 482913\n")
+	f.deliver("INBOX", mailTo("qa@example.test", "Kode hidden-subject")+"hidden-body 482913 https://shop.example/hidden-link\n")
 	f.clock.Advance(5 * time.Second)
 	res := <-answered
-	res.wantMessage()
-	f.poll(map[string]any{"bookmark": bookmark, "timeoutSeconds": 0, "subject": "nothing"}).wantTimeout(1)
+	if res.wantMessage(); !strings.Contains(string(res.body), `"value":"482913"`) {
+		t.Errorf("body = %s, want the OTP", res.body)
+	}
+	noMatch := f.poll(map[string]any{"bookmark": bookmark, "timeoutSeconds": 0, "subject": "nothing", "otpPattern": "hidden-pattern"})
+	if noMatch.wantTimeout(1); strings.Contains(string(noMatch.body), "hidden-") {
+		t.Errorf("body = %s, want it without the pattern", noMatch.body)
+	}
 	f.poll(map[string]any{"bookmark": "hidden-bookmark"}).wantError(http.StatusConflict, "bookmark_invalid")
 	f.poll(map[string]any{"bookmark": bookmark, "subject": "", "recipient": "qa@example.test"}).wantStatus(http.StatusBadRequest)
+	f.poll(map[string]any{"bookmark": bookmark, "otpPattern": "hidden-pattern("}).wantStatus(http.StatusBadRequest)
 	f.mail.OnLogin(temporaryProblem)
 	f.poll(map[string]any{"bookmark": bookmark, "timeoutSeconds": 0}).wantConnectionError("mailbox_unreachable", "network")
 
@@ -833,6 +844,7 @@ func TestPollsAreRecordedWithoutWhatTheyRead(t *testing.T) {
 	filters["timeoutSeconds"], filters["intervalSeconds"] = 60.0, 5.0
 	want := []summary{
 		{"poll", "mailbox_unreachable", 0, map[string]any{"timeoutSeconds": 0.0, "intervalSeconds": 3.0}},
+		{"poll", "invalid_request", 0, nil},
 		{"poll", "invalid_request", 0, nil},
 		{"poll", "bookmark_invalid", 0, map[string]any{"timeoutSeconds": 60.0, "intervalSeconds": 3.0}},
 		{"poll", "poll_timeout", 0, map[string]any{"subject": "nothing", "timeoutSeconds": 0.0, "intervalSeconds": 3.0}},
