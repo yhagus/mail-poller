@@ -19,12 +19,25 @@ type Message struct {
 // none or only white space, the text of the HTML.
 func (m Message) body() string {
 	switch {
-	case m.Text != nil && strings.TrimSpace(*m.Text) != "":
+	case m.hasPlainText():
 		return *m.Text
 	case m.HTML != nil:
 		return HTMLText(*m.HTML)
 	}
 	return ""
+}
+
+// TextFromHTML returns the text of the HTML if an OTP is looked for in that, and nil if
+// the Message has plain text or no HTML.
+func (m Message) TextFromHTML() *string {
+	if m.hasPlainText() || m.HTML == nil {
+		return nil
+	}
+	return new(HTMLText(*m.HTML))
+}
+
+func (m Message) hasPlainText() bool {
+	return m.Text != nil && strings.TrimSpace(*m.Text) != ""
 }
 
 // readable returns text the way it looks to a reader: without invisible characters, such

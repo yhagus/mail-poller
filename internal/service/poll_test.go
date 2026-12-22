@@ -54,9 +54,10 @@ type pollFixture struct {
 	client issuedClient
 }
 
-func startPolling(t *testing.T) *pollFixture {
+// startPolling starts a mail server without the capabilities that it names.
+func startPolling(t *testing.T, without ...imap.Cap) *pollFixture {
 	t.Helper()
-	server := startIMAP(t)
+	server := startIMAP(t, without...)
 	s := startService(t, trusting(t, server))
 	admin := s.administrator(t)
 	admin.createMailbox("signup", accountOn(server, nil))
@@ -234,16 +235,33 @@ func TestPollReturnsTheOldestMatchAndChangesNothing(t *testing.T) {
 // remove deletes a Message from the Inbox, as another mail client would.
 func (f *pollFixture) remove(number imap.UID) {
 	f.t.Helper()
+	f.flag(number, imap.FlagDeleted)
+	f.expunge()
+}
+
+// flag adds a flag to a Message in the Inbox, as another mail client would.
+func (f *pollFixture) flag(number imap.UID, flag imap.Flag) {
+	f.t.Helper()
+	f.asOtherClient(func(other *imapmemserver.UserSession) error {
+		return other.Store(nil, imap.UIDSetNum(number), &imap.StoreFlags{Op: imap.StoreFlagsAdd, Flags: []imap.Flag{flag}, Silent: true}, nil)
+	})
+}
+
+// expunge removes the Messages in the Inbox that are flagged as deleted.
+func (f *pollFixture) expunge() {
+	f.t.Helper()
+	f.asOtherClient(func(other *imapmemserver.UserSession) error { return other.Expunge(nil, nil) })
+}
+
+// asOtherClient changes the Inbox over a connection of its own.
+func (f *pollFixture) asOtherClient(change func(*imapmemserver.UserSession) error) {
+	f.t.Helper()
 	other := imapmemserver.NewUserSession(f.mail.Account)
 	defer other.Close()
 	if _, err := other.Select("INBOX", nil); err != nil {
 		f.t.Fatal(err)
 	}
-	deleted := &imap.StoreFlags{Op: imap.StoreFlagsAdd, Flags: []imap.Flag{imap.FlagDeleted}, Silent: true}
-	if err := other.Store(nil, imap.UIDSetNum(number), deleted, nil); err != nil {
-		f.t.Fatal(err)
-	}
-	if err := other.Expunge(nil, nil); err != nil {
+	if err := change(other); err != nil {
 		f.t.Fatal(err)
 	}
 }

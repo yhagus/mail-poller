@@ -9,11 +9,7 @@ import (
 	"time"
 )
 
-// The page size of a list that comes in pages.
-const (
-	defaultLimit = 50
-	maxLimit     = 200
-)
+var errInvalidCursor = invalidField("cursor", `"cursor" must be the nextCursor of an earlier page.`)
 
 // readQuery returns the query parameters of r, which must be among known. Like
 // readJSON it refuses anything else, so a misspelled filter is never silently
@@ -47,15 +43,15 @@ func queryTime(query url.Values, name string) (time.Time, error) {
 	return value, nil
 }
 
-// queryLimit reads the page size in "limit", or the default when it isn't in query.
-func queryLimit(query url.Values) (int, error) {
+// queryLimit reads the page size in "limit", which is byDefault when it isn't in query.
+func queryLimit(query url.Values, byDefault, highest int) (int, error) {
 	text := query.Get("limit")
 	if text == "" {
-		return defaultLimit, nil
+		return byDefault, nil
 	}
 	limit, err := strconv.Atoi(text)
-	if err != nil || limit < 1 || limit > maxLimit {
-		return 0, invalidField("limit", fmt.Sprintf(`"limit" must be a number from 1 to %d.`, maxLimit))
+	if err != nil || limit < 1 || limit > highest {
+		return 0, invalidField("limit", fmt.Sprintf(`"limit" must be a number from 1 to %d.`, highest))
 	}
 	return limit, nil
 }

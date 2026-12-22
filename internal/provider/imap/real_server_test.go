@@ -117,6 +117,47 @@ func TestRealMailServer(t *testing.T) {
 	if isSeen(ctx, t, signedIn, last) != seen {
 		t.Error("reading the newest Message changed whether it is seen")
 	}
+	checkFoldersAndPages(ctx, t, signedIn, folder)
+}
+
+// checkFoldersAndPages reads what an administrator sees of a Mailbox.
+func checkFoldersAndPages(ctx context.Context, t *testing.T, signedIn provider.Session, folder string) {
+	t.Helper()
+	folders, err := signedIn.Folders(ctx)
+	if err != nil {
+		t.Fatalf("list the folders: %v", err)
+	}
+	withRole := 0
+	for _, f := range folders {
+		if f.Role != "" {
+			withRole++
+		}
+	}
+	t.Logf("there are %d folders, %d with a role", len(folders), withRole)
+	if len(folders) == 0 || folders[0].Role != provider.RoleInbox {
+		t.Error("the Inbox isn't the first folder")
+	}
+
+	const pageSize = 5
+	first, err := signedIn.Page(ctx, folder, nil, pageSize)
+	if err != nil {
+		t.Fatalf("read the first page: %v", err)
+	}
+	t.Logf("the first page has %d Messages, and there are older ones: %t", len(first.Headers), first.HasOlder)
+	if !first.HasOlder {
+		return
+	}
+	last := first.Headers[len(first.Headers)-1].Position
+	second, err := signedIn.Page(ctx, folder, &last, pageSize)
+	if err != nil {
+		t.Fatalf("read the second page: %v", err)
+	}
+	t.Logf("the second page has %d Messages", len(second.Headers))
+	for _, header := range second.Headers {
+		if header.Position.Number >= last.Number {
+			t.Error("the second page has a Message that isn't older than those on the first")
+		}
+	}
 }
 
 // isSeen reports whether the Message at position is marked as seen. Its folder is open.

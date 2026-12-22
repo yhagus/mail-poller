@@ -82,12 +82,19 @@ type Connection interface {
 // own. Each can return ErrUnreachable or the error of a ctx that ended first. The
 // session is of no use after either, except to Close it.
 type Session interface {
+	// Folders returns the folders that can be opened: the Inbox first, then the others by
+	// name, with each folder before the ones in it.
+	Folders(ctx context.Context) ([]Folder, error)
 	// Position returns the position that every Message now in folder is at or before,
 	// and every later one is after. It returns ErrFolderNotFound.
 	Position(ctx context.Context, folder string) (Position, error)
 	// HeadersAfter returns the headers of the Messages in folder after position, oldest
 	// first. It returns ErrFolderNotFound and ErrPositionInvalid.
 	HeadersAfter(ctx context.Context, folder string, position Position) ([]Header, error)
+	// Page returns the headers of the newest Messages in folder, at most limit. With before,
+	// it returns the newest ones that arrived before that position, whether or not there is
+	// still a Message at it. It returns ErrFolderNotFound and ErrPositionInvalid.
+	Page(ctx context.Context, folder string, before *Position, limit int) (Page, error)
 	// Message returns the Message at position in folder, decoded as far as possible. It
 	// returns ErrFolderNotFound, ErrPositionInvalid and ErrMessageNotFound.
 	Message(ctx context.Context, folder string, position Position) (Message, error)

@@ -20,6 +20,7 @@ import (
 	"github.com/yhagus/mail-poller/internal/mailbox"
 	"github.com/yhagus/mail-poller/internal/polling"
 	"github.com/yhagus/mail-poller/internal/provider/imap"
+	"github.com/yhagus/mail-poller/internal/reading"
 	"github.com/yhagus/mail-poller/internal/store"
 )
 
@@ -80,7 +81,8 @@ func Start(ctx context.Context, cfg config.Config, opts Options) (*Service, erro
 		return nil, errors.Join(fmt.Errorf("start listening: %w", err), dataStore.Close())
 	}
 
-	handler := splitAPI(api.New(cfg, dataStore, mailboxes, poller, opts.Logger, opts.Now), pages)
+	reader := reading.New(mailboxes, opts.After)
+	handler := splitAPI(api.New(cfg, dataStore, mailboxes, poller, reader, opts.Logger, opts.Now), pages)
 	cleanupCtx, stopCleanup := context.WithCancel(context.Background())
 	s := &Service{
 		listener: listener,
