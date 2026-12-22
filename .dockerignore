@@ -1,0 +1,22 @@
+# Only what the image is built from gets in. Secrets and data files in the folder stay out.
+*
+!go.mod
+!go.sum
+!main.go
+!LICENSE
+!internal
+!web
+
+internal/dashboard/dist/*
+!internal/dashboard/dist/.gitkeep
+web/node_modules
+web/.nuxt
+web/.output
+web/.data
+web/.e2e
+web/playwright-report
+web/test-results
+
+**/.env*
+**/*.env
+**/*.db*
