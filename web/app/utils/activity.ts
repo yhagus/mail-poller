@@ -65,6 +65,7 @@ export const knownActions = [
   'folder_list',
   'message_list',
   'message_read',
+  'activity_list',
 ]
 
 export const successOutcome = 'ok'
