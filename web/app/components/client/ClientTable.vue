@@ -19,6 +19,14 @@ const columns: TableColumn<ManagedClient>[] = [
   { accessorKey: 'lastUsedAt', header: 'Last used', meta: onlyOnWideScreens },
   { id: 'actions', header: 'Actions' },
 ]
+
+function actionsFor(client: ManagedClient): RowAction[] {
+  return [
+    { label: 'Edit', icon: 'i-lucide-pencil', run: () => emit('choose', 'edit', client) },
+    { label: 'Replace secret', icon: 'i-lucide-rotate-ccw-key', run: () => emit('choose', 'replaceSecret', client) },
+    { label: 'Revoke', icon: 'i-lucide-ban', isDestructive: true, run: () => emit('choose', 'revoke', client) },
+  ]
+}
 </script>
 
 <template>
@@ -65,10 +73,10 @@ const columns: TableColumn<ManagedClient>[] = [
     </template>
     <template #actions-cell="{ row: { original: client } }">
       <div class="flex justify-end">
-        <ClientActions
+        <RowActions
           v-if="!client.revokedAt"
-          :client="client"
-          @choose="change => emit('choose', change, client)"
+          :target="nameClient(client)"
+          :actions="actionsFor(client)"
         />
       </div>
     </template>

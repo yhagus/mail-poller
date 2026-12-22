@@ -203,11 +203,16 @@ describe('testing a connection', () => {
   })
 })
 
+async function chooseAction(name: string): Promise<void> {
+  await userEvent.click(await screen.findByRole('button', { name: 'Actions for sign-up' }))
+  await userEvent.click(await screen.findByRole('menuitem', { name }))
+}
+
 /** Opens the form for the Mailbox `signUp`. */
 async function openSignUp() {
   answerList.mockImplementation(() => listOf(orders, signUp))
   await renderSuspended(App, { route: '/mailboxes' })
-  await userEvent.click(await screen.findByRole('button', { name: 'Edit sign-up' }))
+  await chooseAction('Edit')
   await screen.findByRole('dialog', { name: 'Edit sign-up' })
 }
 
@@ -303,7 +308,7 @@ describe('removing a Mailbox', () => {
     answerList.mockImplementation(() => listOf(orders, signUp))
     await renderSuspended(App, { route: '/mailboxes' })
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Remove sign-up' }))
+    await chooseAction('Remove')
 
     const dialog = await screen.findByRole('dialog', { name: 'Remove sign-up?' })
     expect(dialog).toHaveAccessibleDescription(/Clients lose access to it/)
@@ -315,5 +320,21 @@ describe('removing a Mailbox', () => {
 
     await waitFor(() => expect(screen.queryByText('sign-up')).toBeNull())
     expect(answerRemove).toHaveBeenCalledOnce()
+  })
+
+  it('returns to the menu of the row when canceled, also with only a keyboard', async () => {
+    answerList.mockImplementation(() => listOf(signUp))
+    await renderSuspended(App, { route: '/mailboxes' })
+    const menuButton = await screen.findByRole('button', { name: 'Actions for sign-up' })
+
+    menuButton.focus()
+    await userEvent.keyboard('{Enter}')
+    await screen.findByRole('menu')
+    await userEvent.keyboard('{End}{Enter}')
+    await screen.findByRole('dialog', { name: 'Remove sign-up?' })
+    await userEvent.keyboard('{Escape}')
+
+    await waitFor(() => expect(menuButton).toHaveFocus())
+    expect(answerRemove).not.toHaveBeenCalled()
   })
 })
