@@ -34,7 +34,7 @@ The image runs as user and group 65532. A new named volume gets the right owner 
 
 This example runs the service behind [Caddy](https://caddyserver.com), which gets and renews the certificate for `mail-poller.example.com` by itself. It uses the names from the [quick start](../README.md#quick-start), so it takes over the data of a service that you started there. Remove that container first, with `docker rm --force mail-poller`.
 
-Put these files in one folder, next to `mail-poller.env` from the quick start.
+Put these files in a new folder, together with `mail-poller.env` from the quick start. The clone has a `compose.yaml` of its own.
 
 `compose.yaml`:
 
@@ -187,6 +187,13 @@ The service needs the encryption key that it had when the backup was made. On a 
    ```sh
    docker compose pull
    docker compose up --detach
+   ```
+
+   In a clone, as in the quick start:
+
+   ```sh
+   git pull
+   docker compose up --build --detach
    ```
 
 When a new version needs another data format, it converts the data file while it starts. An older version doesn't start with a converted file. To go back, restore the backup from before the upgrade.

@@ -95,7 +95,7 @@ The response:
 | `otp.candidates` | The codes to choose from when the status is `ambiguous`, at most 20. Otherwise empty. |
 | `links` | At most 1000. `text` is `null` for a link without text. |
 
-Polling doesn't use a Message up: the same Poll returns it again, and so does another Client's. Tests that run in parallel need [different recipients](../README.md#good-to-know).
+Polling doesn't use a Message up: the same Poll returns it again, and so does another Client's. Tests that run in parallel need [different recipients](testing.md#good-to-know).
 
 **Timeouts.** The last check starts when `timeoutSeconds` have passed, and can take 30 seconds. So set the timeout of your HTTP client to more than `timeoutSeconds` + 30: more than 90 seconds by default, and more than 150 for the longest Poll. When the caller disconnects, the Poll stops.
 
