@@ -15,7 +15,7 @@ const tabs: TabsItem[] = [
 
 <template>
   <section class="space-y-2">
-    <h3 class="text-sm font-medium text-highlighted">
+    <h3 class="wide text-lg text-highlighted">
       Content
     </h3>
     <MessageText
@@ -26,7 +26,6 @@ const tabs: TabsItem[] = [
     <UTabs
       v-else
       :items="tabs"
-      color="neutral"
       size="sm"
       :ui="{ list: 'w-fit' }"
       class="items-start gap-3"

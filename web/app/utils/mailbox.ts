@@ -30,6 +30,17 @@ export function mailboxPath(name: string): string {
   return `/mailboxes/${encodeURIComponent(name)}`
 }
 
+/** The page that adds a Mailbox. It isn't below "/mailboxes", because a Mailbox can have any name there. */
+export const addMailboxPath = '/add-mailbox'
+
+/** The page with the settings of a Mailbox. A name has no "/", so this is never the path of another one. */
+export function mailboxSettingsPath(name: string): string {
+  return `${mailboxPath(name)}/settings`
+}
+
+/** The port that mail servers normally use for a TLS mode. */
+export const usualPorts = { implicit: 993, starttls: 143 } satisfies Record<TlsMode, number>
+
 export function isSameConnection(one: ConnectionSettings, other: ConnectionSettings): boolean {
   return one.host === other.host
     && one.port === other.port
@@ -42,10 +53,16 @@ export function isSameConnection(one: ConnectionSettings, other: ConnectionSetti
 export function explainConnectionFailure({ code, message, details }: ApiError): { title: string, advice: string } {
   switch (code === 'mailbox_unreachable' ? details.reason : code) {
     case 'network':
+      if (details.stage === 'login') {
+        return {
+          title: 'IMAP sign-in could not finish',
+          advice: 'The connection and certificate checks passed. Try again later. If this continues, ask your mail administrator to check the IMAP sign-in logs.',
+        }
+      }
       return {
-        title: 'The mail server can\'t be reached',
-        advice: 'Check the host, port and TLS mode. If they are right, the mail server may be down, or a firewall '
-          + 'may block the connection from the service.',
+        title: 'Could not connect to the IMAP server',
+        advice: 'Check the incoming mail host and TLS mode. IMAP usually uses port 993 with Implicit TLS '
+          + 'or port 143 with STARTTLS. If the settings match, check whether Mail Poller can reach that host and port.',
       }
     case 'certificate':
       return {

@@ -1,24 +1,25 @@
 <script setup lang="ts">
-import type { BadgeProps } from '@nuxt/ui'
-
 defineProps<{ status: Mailbox['loginStatus'] }>()
 
-const badges = {
-  ok: { label: 'Login works', icon: 'i-lucide-circle-check', color: 'neutral', variant: 'subtle' },
-  rejected: { label: 'Login rejected', icon: 'i-lucide-circle-x', color: 'error', variant: 'solid' },
-  unknown: { label: 'Login not checked', icon: 'i-lucide-circle-dashed', color: 'neutral', variant: 'subtle' },
-} satisfies Record<Mailbox['loginStatus'], BadgeProps>
+const looks = {
+  ok: { label: 'Login works', tone: 'worked' },
+  rejected: { label: 'Login rejected', tone: 'failed' },
+  unknown: { label: 'Login not checked', tone: 'unknown' },
+} satisfies Record<Mailbox['loginStatus'], { label: string, tone: StatusTone }>
 </script>
 
 <template>
   <div>
-    <UBadge
-      v-bind="badges[status]"
-      class="whitespace-nowrap"
-    />
+    <p
+      class="flex gap-1.5 font-semibold"
+      :class="{ 'text-error': status === 'rejected', 'text-worked': status === 'ok' }"
+    >
+      <StatusMark :tone="looks[status].tone" />
+      {{ looks[status].label }}
+    </p>
     <p
       v-if="status === 'rejected'"
-      class="mt-1 max-w-sm text-xs text-default"
+      class="mt-1 max-w-sm text-xs"
     >
       Clients can't read this Mailbox until you enter a new password or a connection test succeeds.
     </p>

@@ -15,7 +15,7 @@ onMounted(() => failure.value?.scrollIntoView({ block: 'nearest' }))
     <UAlert
       role="alert"
       color="error"
-      variant="subtle"
+      variant="soft"
       icon="i-lucide-circle-alert"
       :title="message"
     />

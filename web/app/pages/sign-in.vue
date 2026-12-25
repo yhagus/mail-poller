@@ -20,16 +20,18 @@ async function handleSubmit() {
 </script>
 
 <template>
-  <main class="grid min-h-svh place-items-center p-4">
-    <UCard class="w-full max-w-sm">
-      <template #header>
-        <h1 class="text-lg font-semibold text-highlighted">
-          Sign in to Mail Poller
-        </h1>
-      </template>
+  <main class="grid min-h-svh place-items-center bg-ground px-5 py-10">
+    <div class="sheet w-full max-w-md space-y-7 p-6 sm:p-10">
+      <UIcon
+        name="i-lucide-mail"
+        class="size-10 text-primary"
+      />
+      <h1 class="wide text-2xl text-highlighted sm:text-3xl">
+        Sign in to Mail Poller
+      </h1>
 
       <form
-        class="space-y-4"
+        class="space-y-5"
         @submit.prevent="handleSubmit"
       >
         <FormFailure
@@ -44,6 +46,7 @@ async function handleSubmit() {
             ref="passwordInput"
             v-model="password"
             type="password"
+            size="xl"
             autocomplete="current-password"
             autofocus
             required
@@ -53,11 +56,12 @@ async function handleSubmit() {
         <UButton
           type="submit"
           block
+          size="xl"
           :loading="isSubmitting"
         >
           Sign in
         </UButton>
       </form>
-    </UCard>
+    </div>
   </main>
 </template>

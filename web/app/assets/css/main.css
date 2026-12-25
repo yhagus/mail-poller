@@ -1,19 +1,199 @@
 @import "tailwindcss";
 @import "@nuxt/ui";
-@import "@fontsource-variable/public-sans";
+@import "@fontsource-variable/archivo/wdth.css";
 
 @theme {
-  --font-sans: "Public Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.45;
 }
 
-/* The default shades are too light: white text on them, and red text on a red tint,
-   need a contrast of 4.5 to 1. */
+/* Static, because Nuxt UI only names these colors at run time (app.config.ts). */
+@theme static {
+  /* The rail, the head of each page, and what can be pressed. */
+  --color-pitch-50: #eff5ff;
+  --color-pitch-100: #dee9ff;
+  --color-pitch-200: #c7daff;
+  --color-pitch-300: #a1c0ff;
+  --color-pitch-400: #739cff;
+  --color-pitch-500: #5078fa;
+  --color-pitch-600: #3256df;
+  --color-pitch-700: #2545bd;
+  --color-pitch-800: #213b96;
+  --color-pitch-900: #1c3272;
+  --color-pitch-950: #12214a;
+
+  /* Text, grounds and rows. */
+  --color-turf-50: #f5f8fe;
+  --color-turf-100: #edf2fa;
+  --color-turf-200: #dde5f1;
+  --color-turf-300: #b7c4da;
+  --color-turf-400: #8899b6;
+  --color-turf-500: #61708a;
+  --color-turf-600: #52627c;
+  --color-turf-700: #394b67;
+  --color-turf-800: #293955;
+  --color-turf-900: #172746;
+  --color-turf-950: #0d1729;
+
+  /* What failed. */
+  --color-booked-50: #fdf0f0;
+  --color-booked-100: #fbdcdd;
+  --color-booked-200: #f8c3c6;
+  --color-booked-300: #f39aa0;
+  --color-booked-400: #ee7680;
+  --color-booked-500: #e5323f;
+  --color-booked-600: #cf1f2e;
+  --color-booked-700: #a81523;
+  --color-booked-800: #87131f;
+  --color-booked-900: #6b141d;
+  --color-booked-950: #3d070d;
+
+  /* A Poll that found no match in time. */
+  --color-caution-50: #fffbe6;
+  --color-caution-100: #fff4bd;
+  --color-caution-200: #ffea85;
+  --color-caution-300: #ffde4a;
+  --color-caution-400: #ffd21f;
+  --color-caution-500: #eab800;
+  --color-caution-600: #a87c00;
+  --color-caution-700: #805d00;
+  --color-caution-800: #654900;
+  --color-caution-900: #4c3700;
+  --color-caution-950: #2c1f00;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-stripe: var(--stripe);
+  --color-worked: var(--worked);
+  --color-failed: var(--failed);
+}
+
+/* The default shades of muted text are too light for the ground and its stripes, and white
+   text needs a contrast of 4.5 to 1 on the solid colors. */
 :root {
+  --ground: var(--color-turf-50);
+  --stripe: var(--color-turf-100);
+  --worked: #087b5d;
+  --amber: #925400;
+  --ui-radius: 0.375rem;
+  --failed: var(--color-booked-500);
+  --focus: var(--color-pitch-600);
   --ui-primary: var(--ui-color-primary-600);
   --ui-error: var(--ui-color-error-700);
+  --ui-text: var(--ui-color-neutral-800);
+  --ui-text-muted: var(--ui-color-neutral-600);
+  --ui-text-dimmed: var(--ui-color-neutral-500);
+  --ui-border-accented: var(--ui-color-neutral-400);
 }
 
 .dark {
-  --ui-primary: var(--ui-color-primary-400);
+  color-scheme: dark;
+  --ground: var(--color-turf-950);
+  --stripe: #1c2d49;
+  --worked: #61e1bb;
+  --amber: #ffc473;
+  --ui-bg: #15233b;
+  --focus: var(--color-pitch-300);
+  --ui-primary: var(--ui-color-primary-300);
   --ui-error: var(--ui-color-error-400);
+  --ui-text: var(--ui-color-neutral-200);
+  --ui-text-muted: var(--ui-color-neutral-300);
+  --ui-text-dimmed: var(--ui-color-neutral-400);
+  --ui-border-accented: var(--ui-color-neutral-500);
+}
+
+/* High contrast for credentials, connection tests and OTPs. */
+.pitch {
+  --focus: white;
+  --ui-primary: white;
+  --ui-text: white;
+  --ui-text-muted: var(--color-pitch-100);
+  --ui-text-toned: var(--color-pitch-100);
+  --ui-text-inverted: var(--color-pitch-900);
+  --ui-bg: var(--color-pitch-900);
+  --ui-bg-elevated: var(--color-pitch-800);
+  --ui-border-accented: var(--color-pitch-300);
+  color: white;
+}
+
+.rail {
+  background: var(--ui-bg);
+}
+
+@utility sheet {
+  border: 1px solid var(--ui-border);
+  border-radius: 1rem;
+  background: var(--ui-bg);
+}
+
+@utility wide {
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+@layer base {
+  html {
+    accent-color: var(--ui-primary);
+    scrollbar-color: var(--ui-border-accented) transparent;
+  }
+
+  ::selection {
+    background: var(--color-pitch-200);
+    color: var(--color-turf-900);
+  }
+
+  input,
+  textarea {
+    caret-color: var(--ui-primary);
+  }
+
+  a {
+    text-underline-offset: 0.2em;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+/* The rings of Nuxt UI are a quarter as strong as their color, too faint to find with a keyboard.
+   Fields have a strong one already. */
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+
+.rail a:focus-visible {
+  outline-offset: -3px;
+}
+
+/* A run comes out of the Bookmark, at the start of its lane, and stops where the Poll ended. */
+@keyframes run-out {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+.run-out {
+  animation: run-out 600ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-out {
+    animation: none;
+  }
+}
+
+/* The lines of the Poll clock: one every 15 seconds, and it is 120 seconds long. */
+@utility chalk {
+  background-image: linear-gradient(90deg, var(--ui-border) 1px, transparent 1px);
+  background-size: calc(100% / 8 - 0.125px) 100%;
 }

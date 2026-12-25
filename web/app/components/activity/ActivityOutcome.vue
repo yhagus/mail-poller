@@ -3,10 +3,8 @@ defineProps<{ outcome: string }>()
 </script>
 
 <template>
-  <UBadge
-    :color="outcome === successOutcome ? 'neutral' : 'error'"
-    variant="subtle"
-  >
+  <span class="inline-flex min-w-0 gap-2 font-semibold wrap-anywhere text-highlighted">
+    <StatusMark :tone="outcomeTone(outcome)" />
     {{ outcome }}
-  </UBadge>
+  </span>
 </template>

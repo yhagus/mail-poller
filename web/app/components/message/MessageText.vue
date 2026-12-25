@@ -26,7 +26,7 @@ const text = computed(() => props.textFromHtml ?? props.message.text ?? '')
     </p>
     <p
       dir="auto"
-      class="text-sm whitespace-pre-wrap wrap-anywhere"
+      class="max-w-prose text-sm whitespace-pre-wrap wrap-anywhere"
     >
       {{ text }}
     </p>

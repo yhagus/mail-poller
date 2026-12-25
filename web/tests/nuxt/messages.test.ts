@@ -5,6 +5,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '~/app.vue'
 import { fakeRead, fakeSession, refuse } from './fake-api'
 
+const orders: Mailbox = {
+  name: 'orders',
+  provider: 'imap',
+  host: 'imap.example.com',
+  port: 993,
+  tlsMode: 'implicit',
+  username: 'qa@example.com',
+  loginStatus: 'ok',
+  createdAt: '2026-01-02T03:04:05Z',
+  updatedAt: '2026-01-02T03:04:05Z',
+}
+
 const buyer: MessageAddress = { address: 'buyer+17@example.com', name: null }
 
 const codeHeader: MessageHeader = {
@@ -66,7 +78,7 @@ async function openMessage(message: OpenedMessage): Promise<HTMLElement> {
 
 describe('browsing a Mailbox', () => {
   it('opens from the list of Mailboxes with the newest Messages of the Inbox', async () => {
-    answerMailboxes.mockImplementation(() => Response.json({ mailboxes: [{ name: 'orders' }] }))
+    answerMailboxes.mockImplementation(() => Response.json({ mailboxes: [orders] } satisfies MailboxList))
     await renderSuspended(App, { route: '/mailboxes' })
 
     await userEvent.click(await screen.findByRole('link', { name: 'orders' }))
@@ -74,7 +86,7 @@ describe('browsing a Mailbox', () => {
     const message = await screen.findByRole('link', { name: /Your sign-up code/ })
     expect(message).toHaveTextContent('Invented Shop')
     expect(message).toHaveTextContent('buyer+17@example.com')
-    expect(message).toHaveTextContent('2 Jan 2026, 10:04:05')
+    expect(message).toHaveTextContent('2 Jan, 10:04')
     const folders = await screen.findByRole('navigation', { name: 'Folders' })
     expect(within(folders).getByRole('link', { current: 'page' })).toHaveTextContent('INBOX')
     const pages = screen.getByRole('navigation', { name: 'Pages' })
@@ -355,7 +367,7 @@ describe('checking for new Messages', () => {
 })
 
 describe('when a Mailbox can\'t be read', () => {
-  it('explains a rejected login and leads to the Mailboxes page, where it can be fixed', async () => {
+  it('explains a rejected login and leads to where it can be fixed', async () => {
     const rejectLogin = () => refuse(502, 'mailbox_login_rejected', { reason: 'login' })
     answerFolders.mockImplementation(rejectLogin)
     answerMessages.mockImplementation(rejectLogin)
@@ -365,7 +377,8 @@ describe('when a Mailbox can\'t be read', () => {
 
     expect(failure).toHaveTextContent('The mail server rejected the login')
     expect(failure).toHaveTextContent('Check the username and password.')
-    expect(within(failure).getByRole('link', { name: 'Go to Mailboxes' })).toHaveAttribute('href', '/mailboxes')
+    expect(within(failure).getByRole('link', { name: 'Enter new password' }))
+      .toHaveAttribute('href', '/mailboxes/orders/settings')
     // The service doesn't sign in again by itself after a rejected login.
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
     expect(await screen.findByText('The folders couldn\'t be loaded.')).toBeVisible()

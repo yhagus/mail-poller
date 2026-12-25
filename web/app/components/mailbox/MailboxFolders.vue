@@ -55,6 +55,9 @@ function openFolder(name: string) {
         aria-label="Folders"
         class="max-xl:hidden"
       >
+        <h2 class="mb-2 px-2.5 text-xs text-muted">
+          Folders
+        </h2>
         <ul class="space-y-0.5">
           <li
             v-for="{ name, label } in folders"
@@ -65,7 +68,7 @@ function openFolder(name: string) {
               :to="mailboxLocation(mailboxName, { folder: name })"
               :aria-current="name === selected ? 'page' : undefined"
               class="block rounded-md px-2.5 py-1.5 text-sm wrap-anywhere"
-              :class="name === selected ? 'bg-elevated font-medium text-highlighted' : 'text-muted hover:bg-elevated/50'"
+              :class="name === selected ? 'bg-primary font-semibold text-inverted' : 'text-default hover:bg-accented'"
             >
               <span class="line-clamp-3">{{ label }}</span>
             </ULink>

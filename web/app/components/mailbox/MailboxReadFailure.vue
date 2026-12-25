@@ -28,12 +28,14 @@ const failure = computed<Failure>(() => {
   const error = readApiError(props.error)
   const startOver = { label: 'Show the newest Messages', onClick: () => emit('startOver') }
   const goToMailboxes = { label: 'Go to Mailboxes', to: '/mailboxes' }
+  const checkSettings = { label: 'Check its settings', to: mailboxSettingsPath(props.mailboxName) }
+  const enterPassword = { label: 'Enter new password', to: mailboxSettingsPath(props.mailboxName) }
   const goToInbox = { label: 'Show the Inbox', to: mailboxLocation(props.mailboxName) }
 
   switch (error.code) {
     case 'mailbox_unreachable': {
       const { title, advice } = explainConnectionFailure(error)
-      return { title, description: advice, canRetry: true, otherActions: [goToMailboxes] }
+      return { title, description: advice, canRetry: true, otherActions: [checkSettings] }
     }
     case 'mailbox_login_rejected': {
       const { title, advice } = explainConnectionFailure(error)
@@ -41,12 +43,12 @@ const failure = computed<Failure>(() => {
         title,
         description: `${advice} The service doesn't sign in again until you enter a new password or a connection test succeeds.`,
         canRetry: false,
-        otherActions: [goToMailboxes],
+        otherActions: [enterPassword],
       }
     }
     case 'mailbox_password_unreadable': {
       const { title, advice } = explainConnectionFailure(error)
-      return { title, description: advice, canRetry: false, otherActions: [goToMailboxes] }
+      return { title, description: advice, canRetry: false, otherActions: [enterPassword] }
     }
     case 'mailbox_not_found':
       return {

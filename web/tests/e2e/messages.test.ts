@@ -15,7 +15,7 @@ test('an administrator copies the OTP of a Message, and finds another in Junk', 
   await addMailbox(page, 'sign-up 100%?', imapServer) // The name has to be encoded in URLs.
 
   await page.goto('/')
-  await page.getByRole('link', { name: 'sign-up 100%?' }).click()
+  await page.getByRole('link', { name: 'sign-up 100%?', exact: true }).click()
   await page.getByRole('link', { name: /Your sign-up code/ }).click()
 
   const message = page.getByRole('region', { name: 'Open Message' })

@@ -27,6 +27,19 @@ export function formatLocalTime(time: string): string {
   return localTimeFormat.format(new Date(time))
 }
 
+const clockFormat = new Intl.DateTimeFormat('en-GB', { timeStyle: 'medium' })
+const dayAndClockFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+
+/**
+ * Shows a time where there is little room: "10:04:05" on the day of `now`, "2 Jan, 10:04" in the
+ * same year, and in full for any other.
+ */
+export function formatShortTime(time: string, now: Date): string {
+  const date = new Date(time)
+  if (date.toDateString() === now.toDateString()) return clockFormat.format(date)
+  return date.getFullYear() === now.getFullYear() ? dayAndClockFormat.format(date) : formatLocalTime(time)
+}
+
 /** Shows how long something took, such as "85 ms" or "12.3 s". */
 export function formatDuration(milliseconds: number): string {
   return milliseconds < 1000 ? `${milliseconds} ms` : `${(milliseconds / 1000).toFixed(1)} s`

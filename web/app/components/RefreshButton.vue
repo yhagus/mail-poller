@@ -9,6 +9,7 @@ const emit = defineEmits<{ refresh: [] }>()
   <UButton
     color="neutral"
     variant="ghost"
+    size="lg"
     icon="i-lucide-refresh-cw"
     aria-label="Refresh"
     :loading="isLoading"

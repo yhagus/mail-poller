@@ -9,7 +9,7 @@ defineProps<{
 <template>
   <div class="space-y-1">
     <div class="flex items-start justify-between gap-3">
-      <p class="shrink-0 py-1 text-sm font-medium text-highlighted first-letter:uppercase">
+      <p class="shrink-0 py-1 text-sm font-semibold text-highlighted first-letter:uppercase">
         {{ name }}
       </p>
       <CopyButton

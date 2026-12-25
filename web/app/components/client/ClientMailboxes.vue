@@ -5,19 +5,18 @@ defineProps<{ mailboxes: string[] }>()
 <template>
   <ul
     v-if="mailboxes.length > 0"
-    class="flex flex-wrap gap-1"
+    class="flex flex-wrap gap-x-3 gap-y-1"
   >
     <li
       v-for="mailbox in mailboxes"
       :key="mailbox"
     >
-      <UBadge
-        color="neutral"
-        variant="subtle"
-        class="wrap-anywhere"
+      <ULink
+        :to="mailboxPath(mailbox)"
+        class="text-default underline decoration-current/40 wrap-anywhere hover:text-highlighted hover:decoration-current"
       >
         {{ mailbox }}
-      </UBadge>
+      </ULink>
     </li>
   </ul>
   <p v-else>

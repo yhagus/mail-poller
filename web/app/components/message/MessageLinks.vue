@@ -10,7 +10,7 @@ const shownLinks = computed(() => isAllShown.value ? props.links : props.links.s
 
 <template>
   <section class="space-y-2">
-    <h3 class="text-sm font-medium text-highlighted">
+    <h3 class="wide text-lg text-highlighted">
       Links
     </h3>
     <p
@@ -21,16 +21,16 @@ const shownLinks = computed(() => isAllShown.value ? props.links : props.links.s
     </p>
     <template v-else>
       <!-- Many links work only once, so they are copied to where they are tested, not opened here. -->
-      <ul class="divide-y divide-default rounded-md bg-elevated px-3">
+      <ul>
         <li
           v-for="(link, index) in shownLinks"
           :key="link.url"
-          class="flex items-start justify-between gap-3 py-3"
+          class="flex items-start justify-between gap-3 rounded-md px-4 py-3 odd:bg-stripe"
         >
           <div class="min-w-0 space-y-1 text-sm">
             <p
               v-if="link.text"
-              class="line-clamp-3 text-highlighted wrap-anywhere"
+              class="line-clamp-3 font-semibold text-highlighted wrap-anywhere"
             >
               {{ revealDirectionMarks(link.text) }}
             </p>

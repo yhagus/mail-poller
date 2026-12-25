@@ -1,11 +1,11 @@
 <script setup lang="ts">
-/** The settings of a Mailbox. The button that saves them is outside, on the dialog. */
+/** Adds or edits a Mailbox. Its connection can be tested before anything is saved. */
 const props = defineProps<{
   /** The Mailbox to edit, or `null` to add one. */
   mailbox: Mailbox | null
 }>()
 
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: [name: string] }>()
 
 const { $api } = useNuxtApp()
 
@@ -21,6 +21,15 @@ const connection = ref<Omit<ConnectionSettings, 'port'> & { port: number | strin
 // Without a port this sends 0, which the API refuses with a message about the field.
 const settings = computed<ConnectionSettings>(() => ({ ...connection.value, port: Number(connection.value.port) }))
 const initialSettings = settings.value
+
+// A server that uses the usual port of one mode uses that of the other one too.
+function chooseTlsMode(mode: TlsMode) {
+  if (connection.value.port === usualPorts[connection.value.tlsMode]) connection.value.port = usualPorts[mode]
+  connection.value.tlsMode = mode
+}
+
+// Whoever opens a Mailbox with a rejected login is here for its password.
+const isPasswordFirst = props.mailbox?.loginStatus === 'rejected'
 
 const tlsModes = [
   { value: 'implicit', label: tlsModeLabels.implicit, description: 'Encrypted from the start, usually port 993.' },
@@ -75,106 +84,149 @@ async function handleTest() {
 async function handleSave() {
   const isSaved = await save()
   if (!isSaved) return
-  refreshMailboxList()
-  emit('saved')
+  emit('saved', name.value)
 }
-
-defineExpose({ isSaving })
 </script>
 
 <template>
   <form
-    class="space-y-4"
+    class="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,36rem)_minmax(0,23rem)]"
     @submit.prevent="handleSave"
   >
-    <FormFailure
-      v-if="saveError.general"
-      :message="saveError.general"
-    />
-    <UFormField
-      label="Name"
-      :error="fieldErrors.name"
-    >
-      <UInput
-        v-model="name"
-        autofocus
-        required
-        class="w-full"
+    <div class="space-y-9">
+      <FormFailure
+        v-if="saveError.general"
+        :message="saveError.general"
       />
-    </UFormField>
-    <div class="grid gap-4 sm:grid-cols-[1fr_7rem]">
       <UFormField
-        label="Host"
-        :error="fieldErrors.host"
+        label="Name"
+        description="Tests use it in the address of the API."
+        :error="fieldErrors.name"
       >
         <UInput
-          v-model="connection.host"
-          autocapitalize="none"
-          spellcheck="false"
+          v-model="name"
+          size="lg"
+          autocomplete="off"
+          :autofocus="!isPasswordFirst"
           required
           class="w-full"
         />
       </UFormField>
-      <UFormField
-        label="Port"
-        :error="fieldErrors.port"
+
+      <FormSection
+        title="Incoming mail server (IMAP)"
+        description="Mail Poller only reads incoming mail. Use your provider’s IMAP settings."
       >
-        <UInput
-          v-model.number="connection.port"
-          type="number"
-          required
-          class="w-full"
-        />
-      </UFormField>
-    </div>
-    <UFormField :error="fieldErrors.tlsMode">
-      <URadioGroup
-        v-model="connection.tlsMode"
-        legend="TLS mode"
-        :items="tlsModes"
-        :ui="{ fieldset: 'grid gap-x-4 sm:grid-cols-2' }"
-      />
-    </UFormField>
-    <div class="grid gap-4 sm:grid-cols-2">
-      <UFormField
-        label="Username"
-        :error="fieldErrors.username"
-      >
-        <UInput
-          v-model="connection.username"
-          autocapitalize="none"
-          spellcheck="false"
-          required
-          class="w-full"
-        />
-      </UFormField>
-      <UFormField
-        label="Password"
-        :help="mailbox ? 'Leave empty to keep the saved password.' : 'It is stored encrypted and never shown again.'"
-        :error="fieldErrors.password"
-      >
-        <UInput
-          v-model="connection.password"
-          type="password"
-          autocomplete="new-password"
-          :required="!mailbox"
-          class="w-full"
-        />
-      </UFormField>
+        <div class="grid gap-4 sm:grid-cols-[1fr_7rem]">
+          <UFormField
+            label="Host"
+            :error="fieldErrors.host"
+          >
+            <UInput
+              v-model="connection.host"
+              size="lg"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder="imap.example.com"
+              required
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
+            label="Port"
+            :error="fieldErrors.port"
+          >
+            <UInput
+              v-model.number="connection.port"
+              size="lg"
+              type="number"
+              required
+              class="w-full"
+            />
+          </UFormField>
+        </div>
+        <p
+          v-if="[25, 465, 587].includes(settings.port)"
+          role="status"
+          class="text-sm text-warning"
+        >
+          Port {{ settings.port }} is usually for sending mail over SMTP.
+          For IMAP with {{ tlsModeLabels[settings.tlsMode] }}, the usual port is {{ usualPorts[settings.tlsMode] }}.
+        </p>
+        <UFormField :error="fieldErrors.tlsMode">
+          <URadioGroup
+            :model-value="connection.tlsMode"
+            legend="TLS mode"
+            variant="card"
+            :items="tlsModes"
+            :ui="{
+              fieldset: 'grid gap-3 sm:grid-cols-2',
+              legend: 'mb-1 text-sm font-semibold text-highlighted',
+              item: 'bg-default',
+            }"
+            @update:model-value="chooseTlsMode"
+          />
+        </UFormField>
+      </FormSection>
+
+      <FormSection title="Login">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <UFormField
+            label="Username"
+            :error="fieldErrors.username"
+          >
+            <UInput
+              v-model="connection.username"
+              size="lg"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
+            label="Password"
+            :help="mailbox ? 'Leave empty to keep the saved password.' : 'It is stored encrypted and never shown again.'"
+            :error="fieldErrors.password"
+          >
+            <UInput
+              v-model="connection.password"
+              size="lg"
+              type="password"
+              autocomplete="new-password"
+              :autofocus="isPasswordFirst"
+              :required="!mailbox"
+              class="w-full"
+            />
+          </UFormField>
+        </div>
+      </FormSection>
     </div>
 
-    <UButton
-      color="neutral"
-      variant="outline"
-      icon="i-lucide-plug-zap"
-      :loading="isTesting"
-      @click="handleTest"
-    >
-      Test connection
-    </UButton>
-    <MailboxConnectionResult
-      v-if="testResult && !testResult.error?.field"
-      :error="testResult.error"
+    <MailboxConnectionCheck
+      class="lg:sticky lg:top-6 lg:row-span-2"
+      :settings="settings"
+      :is-testing="isTesting"
+      :result="testResult"
+      @test="handleTest"
     />
+
+    <div class="flex flex-wrap gap-3">
+      <UButton
+        type="submit"
+        size="xl"
+        :loading="isSaving"
+      >
+        {{ mailbox ? 'Save changes' : 'Add Mailbox' }}
+      </UButton>
+      <UButton
+        :to="mailbox ? mailboxPath(mailbox.name) : '/mailboxes'"
+        size="xl"
+        color="neutral"
+        variant="ghost"
+      >
+        Cancel
+      </UButton>
+    </div>
   </form>
 </template>

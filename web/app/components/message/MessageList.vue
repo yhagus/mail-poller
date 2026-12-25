@@ -35,16 +35,15 @@ function describeRecipients({ recipients }: MessageHeader): string {
     Loading Messages
   </LoadingNote>
   <div v-else>
-    <UEmpty
+    <EmptyNote
       v-if="page.messages.length === 0"
-      variant="naked"
-      icon="i-lucide-inbox"
+      class="p-5"
       title="No Messages in this folder"
       description="Refresh to check for new ones."
     />
     <ul
       v-else
-      class="divide-y divide-default"
+      class="space-y-1 p-2"
     >
       <li
         v-for="header in page.messages"
@@ -54,17 +53,18 @@ function describeRecipients({ recipients }: MessageHeader): string {
           raw
           :to="mailboxLocation(mailboxName, { ...view, messageId: header.id })"
           :aria-current="header.id === view.messageId ? 'true' : undefined"
-          class="block px-4 py-3 text-sm outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2"
-          :class="header.id === view.messageId ? 'bg-elevated' : 'hover:bg-elevated/50'"
+          class="block rounded-xl px-3 py-3 text-sm outline-primary focus-visible:outline-2 focus-visible:-outline-offset-2"
+          :class="header.id === view.messageId ? 'bg-pitch-100 dark:bg-pitch-900' : 'hover:bg-stripe'"
         >
           <span class="flex items-baseline justify-between gap-3">
             <span class="truncate text-default">{{ nameSender(header.sender) }}</span>
             <LocalTime
               :time="header.receivedAt"
+              is-short
               class="shrink-0 text-xs text-muted"
             />
           </span>
-          <span class="block truncate font-medium text-highlighted">{{ describeSubject(header.subject) }}</span>
+          <span class="block truncate font-bold text-highlighted">{{ describeSubject(header.subject) }}</span>
           <span class="block truncate text-xs text-muted">
             {{ describeRecipients(header) }}
           </span>

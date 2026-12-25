@@ -25,11 +25,11 @@ const actions = computed<ButtonProps[]>(() => {
   <UAlert
     role="alert"
     color="error"
-    variant="subtle"
+    variant="soft"
     icon="i-lucide-circle-alert"
     :title="title"
     :description="description"
     :actions="actions"
-    :ui="{ title: 'wrap-anywhere' }"
+    :ui="{ title: 'font-bold wrap-anywhere', description: 'opacity-100' }"
   />
 </template>

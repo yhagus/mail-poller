@@ -12,20 +12,29 @@ function handleReload() {
 
 <template>
   <UApp>
-    <main class="grid min-h-svh place-items-center p-4">
-      <UEmpty
-        v-if="isUnknownPage"
-        icon="i-lucide-circle-help"
-        title="There is no such page"
-        :actions="[{ label: 'Go to the start page', onClick: () => clearError({ redirect: '/' }) }]"
-      />
-      <UEmpty
-        v-else
-        icon="i-lucide-circle-alert"
-        title="The dashboard can't be shown"
-        :description="error.message"
-        :actions="[{ label: 'Try again', onClick: handleReload }]"
-      />
+    <main class="dark pitch grid min-h-svh items-center bg-pitch-900 px-6 py-10 sm:px-[12.5%]">
+      <div class="max-w-xl space-y-6">
+        <h1 class="wide text-4xl leading-none wrap-anywhere sm:text-5xl">
+          {{ isUnknownPage ? 'There is no such page' : 'The dashboard can\'t be shown' }}
+        </h1>
+        <p v-if="!isUnknownPage">
+          {{ error.message }}
+        </p>
+        <UButton
+          v-if="isUnknownPage"
+          size="xl"
+          @click="clearError({ redirect: '/' })"
+        >
+          Go to the start page
+        </UButton>
+        <UButton
+          v-else
+          size="xl"
+          @click="handleReload"
+        >
+          Try again
+        </UButton>
+      </div>
     </main>
   </UApp>
 </template>

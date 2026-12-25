@@ -14,7 +14,7 @@
     "test:e2e": "bun run build && playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/public-sans": "^5.3.1",
+    "@fontsource-variable/archivo": "^5.3.1",
     "@iconify-json/lucide": "^1.2.169",
     "@nuxt/ui": "^4.13.3",
     "nuxt": "^4.7.1",

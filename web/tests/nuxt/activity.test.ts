@@ -47,7 +47,8 @@ describe('the Activity log page', () => {
 
     const row = await screen.findByRole('row', { name: /brand_new_action/ })
     expect(row).toHaveTextContent('2 Jan 2026, 10:04:05')
-    expect(row).toHaveTextContent('Checkout tests (cl_1)')
+    expect(row).toHaveTextContent('Checkout tests')
+    expect(row).toHaveTextContent('cl_1')
     expect(row).toHaveTextContent('recipient: buyer@example.com, timeoutSeconds: 30')
     expect(row).toHaveTextContent('orders')
     expect(row).toHaveTextContent('brand_new_code')

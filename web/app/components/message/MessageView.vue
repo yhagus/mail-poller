@@ -26,11 +26,11 @@ const { data: opened, status, error, refresh } = useApiFetch<OpenedMessage>(url,
   </LoadingNote>
   <article
     v-else
-    class="max-w-4xl space-y-6"
+    class="max-w-4xl space-y-8"
   >
     <header class="space-y-3">
       <!-- The sender decides how long these are. -->
-      <h2 class="max-h-28 overflow-y-auto text-lg font-semibold text-highlighted wrap-anywhere">
+      <h2 class="max-h-28 overflow-y-auto wide text-2xl leading-tight text-highlighted wrap-anywhere">
         {{ describeSubject(opened.message.subject) }}
       </h2>
       <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">

@@ -13,12 +13,10 @@ test('an administrator creates a Client and sees its secret only once', async ({
   expect((await page.request.post('/api/v1/admin/mailboxes', { data: mailbox })).status()).toBe(201)
 
   await page.goto('/clients')
+  await page.getByRole('link', { name: 'Create Client' }).click()
+  await page.getByLabel('Name').fill('Checkout tests')
+  await page.getByRole('checkbox', { name: 'orders' }).check()
   await page.getByRole('button', { name: 'Create Client' }).click()
-  const form = page.getByRole('dialog', { name: 'Create Client' })
-  await form.getByLabel('Name').fill('Checkout tests')
-  await form.getByLabel('Mailboxes').click()
-  await page.getByRole('option', { name: 'orders' }).click()
-  await form.getByRole('button', { name: 'Create Client' }).click()
 
   const credentials = page.getByRole('dialog', { name: 'Credentials of Checkout tests' })
   const clientId = await credentials.locator('code').first().innerText()
@@ -34,6 +32,7 @@ test('an administrator creates a Client and sees its secret only once', async ({
   await expect(credentials).toBeVisible()
   await credentials.getByRole('button', { name: 'Done' }).click()
   await expect(credentials).toBeHidden()
+  await expect(page).toHaveURL('/clients')
 
   const row = page.getByRole('row').filter({ hasText: clientId })
   await expect(row).toContainText('orders')

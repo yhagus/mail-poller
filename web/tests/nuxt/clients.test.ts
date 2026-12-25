@@ -33,6 +33,7 @@ function mailboxesNamed(...names: string[]): Response {
 fakeSession()
 const answerMailboxes = fakeRead('/mailboxes')
 const answerClients = fakeRead('/clients')
+const answerActivity = fakeRead('/activity')
 registerEndpoint('/api/v1/admin/clients', {
   method: 'POST',
   handler: async event => answerChange('/clients', await readBody(event)),
@@ -60,6 +61,7 @@ describe('the Clients page', () => {
   beforeEach(() => {
     answerClients.mockReset().mockImplementation(() => listOf(client))
     answerMailboxes.mockReset().mockImplementation(() => mailboxesNamed('orders', 'refunds', 'sign-ups'))
+    answerActivity.mockReset().mockImplementation(() => Response.json({ entries: [], nextCursor: null }))
     answerChange.mockReset()
   })
 
@@ -111,10 +113,9 @@ describe('the Clients page', () => {
     answerChange.mockImplementation(() => Response.json({ ...client, clientSecret: secret }, { status: 201 }))
     await renderSuspended(App, { route: '/clients' })
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Create Client' }))
+    await userEvent.click(await screen.findByRole('link', { name: 'Create Client' }))
     await userEvent.type(await screen.findByLabelText('Name'), 'Checkout tests')
-    await userEvent.click(screen.getByLabelText('Mailboxes'))
-    await userEvent.click(await screen.findByRole('option', { name: 'orders' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'orders' }))
     await userEvent.click(screen.getByRole('button', { name: 'Create Client' }))
 
     expect(await screen.findByText(secret)).toBeVisible()
@@ -124,12 +125,23 @@ describe('the Clients page', () => {
     expect(dialog.getByRole('button', { name: 'Copy client ID' })).toBeVisible()
     expect(dialog.getByRole('button', { name: 'Copy client secret' })).toBeVisible()
     expect(dialog.getByText(/can't be shown again/)).toBeVisible()
+    expect(dialog.getByText(/^MAIL_POLLER_URL=/)).toHaveTextContent(
+      `MAIL_POLLER_CLIENT_ID=CHECKOUTID MAIL_POLLER_CLIENT_SECRET=${secret}`,
+    )
 
     await userEvent.keyboard('{Escape}')
     expect(screen.getByText(secret)).toBeVisible()
 
     await userEvent.click(screen.getByRole('button', { name: 'Done' }))
-    await waitFor(() => expect(screen.queryByText(secret)).not.toBeInTheDocument())
+    expect(await screen.findByRole('row', { name: /Checkout tests/ })).toBeVisible()
+    expect(document.body).not.toHaveTextContent(secret)
+  })
+
+  it('starts with the Mailbox that needs a Client', async () => {
+    await renderSuspended(App, { route: '/clients/new?mailbox=refunds' })
+
+    expect(await screen.findByRole('checkbox', { name: 'refunds' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'orders' })).not.toBeChecked()
   })
 
   it('changes the Mailboxes of a Client', async () => {
@@ -138,18 +150,26 @@ describe('the Clients page', () => {
 
     await chooseAction('Edit')
     expect(await screen.findByLabelText('Name')).toHaveValue('Checkout tests')
-    await userEvent.click(screen.getByLabelText('Mailboxes'))
-    await userEvent.click(await screen.findByRole('option', { name: 'sign-ups' }))
-    await userEvent.click(screen.getByRole('option', { name: 'orders' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'sign-ups' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'orders' }))
     answerClients.mockImplementation(() => listOf({ ...client, mailboxes: ['refunds', 'sign-ups'] }))
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('row', { name: /Checkout tests/ })).toHaveTextContent('sign-ups'))
     expect(answerChange).toHaveBeenCalledExactlyOnceWith(
       '/clients/CHECKOUTID',
       { name: 'Checkout tests', mailboxes: ['refunds', 'sign-ups'] },
     )
-    await waitFor(() => expect(screen.getByRole('row', { name: /Checkout tests/ })).toHaveTextContent('sign-ups'))
+  })
+
+  it('shows on the page of a Client what it Polled, and offers a revoked one no changes', async () => {
+    answerClients.mockImplementation(() => listOf({ ...client, revokedAt: '2026-01-02T04:00:00Z' }))
+    await renderSuspended(App, { route: '/clients/CHECKOUTID' })
+
+    expect(await screen.findByText(/^Revoked on/)).toBeVisible()
+    expect(answerActivity).toHaveBeenCalledWith({ action: 'poll', client: 'CHECKOUTID', limit: '5' })
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Replace secret' })).not.toBeInTheDocument()
   })
 
   it('replaces a secret after a warning about the old one', async () => {
@@ -194,19 +214,18 @@ describe('the Clients page', () => {
     window.dispatchEvent(new Event('pagehide'))
 
     await waitFor(() => expect(screen.queryByText(secret)).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus())
   })
 
   it('says where to add a Mailbox when none is registered, and creates a Client without one', async () => {
     answerMailboxes.mockImplementation(() => mailboxesNamed())
     answerChange.mockImplementation(() => Response.json({ ...client, clientSecret: secret }, { status: 201 }))
-    await renderSuspended(App, { route: '/clients' })
+    await renderSuspended(App, { route: '/clients/new' })
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Create Client' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    expect(await dialog.findByText('No Mailboxes are registered yet')).toBeVisible()
-    expect(dialog.getByRole('link', { name: 'Mailboxes page' })).toHaveAttribute('href', '/mailboxes')
-    await userEvent.type(dialog.getByLabelText('Name'), 'Checkout tests')
-    await userEvent.click(dialog.getByRole('button', { name: 'Create Client' }))
+    expect(await screen.findByText('No Mailboxes are registered yet')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Add a Mailbox' })).toHaveAttribute('href', '/add-mailbox')
+    await userEvent.type(screen.getByLabelText('Name'), 'Checkout tests')
+    await userEvent.click(screen.getByRole('button', { name: 'Create Client' }))
 
     await screen.findByText(secret)
     expect(answerChange).toHaveBeenCalledExactlyOnceWith('/clients', { name: 'Checkout tests', mailboxes: [] })
@@ -217,15 +236,13 @@ describe('the Clients page', () => {
       { error: { code: 'invalid_request', message: 'The name is too long.', details: { field: 'name' } } },
       { status: 400 },
     ))
-    await renderSuspended(App, { route: '/clients' })
+    await renderSuspended(App, { route: '/clients/new' })
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Create Client' }))
-    const dialog = within(await screen.findByRole('dialog'))
-    await userEvent.type(dialog.getByLabelText('Name'), 'Checkout tests')
-    await userEvent.click(dialog.getByRole('button', { name: 'Create Client' }))
+    await userEvent.type(await screen.findByLabelText('Name'), 'Checkout tests')
+    await userEvent.click(screen.getByRole('button', { name: 'Create Client' }))
 
     await waitFor(() =>
-      expect(dialog.getByLabelText('Name')).toHaveAccessibleDescription(/The name is too long\./),
+      expect(screen.getByLabelText('Name')).toHaveAccessibleDescription(/The name is too long\./),
     )
   })
 })

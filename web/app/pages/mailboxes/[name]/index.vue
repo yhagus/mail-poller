@@ -32,43 +32,50 @@ async function handleRefresh() {
 </script>
 
 <template>
-  <UDashboardPanel
-    id="mailbox"
-    :ui="{ body: 'gap-0 overflow-hidden p-0 sm:gap-0 sm:p-0 xl:flex-row' }"
+  <DashboardPage
+    :title="mailboxName"
+    :parent="{ label: 'All Mailboxes', to: '/mailboxes' }"
+    is-filling
   >
-    <template #header>
-      <UDashboardNavbar :title="mailboxName">
-        <template #leading>
-          <UButton
-            to="/mailboxes"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-arrow-left"
-            aria-label="All Mailboxes"
-          />
-        </template>
-        <template #right>
-          <RefreshButton
-            :is-loading="isRefreshing"
-            @refresh="handleRefresh"
-          />
-        </template>
-      </UDashboardNavbar>
+    <template #refresh>
+      <RefreshButton
+        :is-loading="isRefreshing"
+        @refresh="handleRefresh"
+      />
+    </template>
+    <template #actions>
+      <UButton
+        :to="{ path: '/activity', query: { action: 'poll', mailbox: mailboxName } }"
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-scroll-text"
+        class="max-sm:-ms-2.5"
+      >
+        Its Polls
+      </UButton>
+      <UButton
+        :to="mailboxSettingsPath(mailboxName)"
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-settings-2"
+      >
+        Settings
+      </UButton>
     </template>
 
-    <template #body>
+    <div class="flex min-h-0 flex-1 flex-col xl:flex-row">
       <!-- Folders, list and Message are side by side on a wide screen. Without room for the
            folders they become a menu, and a phone shows either the list or the open Message. -->
       <MailboxFolders
         :mailbox-name="mailboxName"
         :selected="view.folder"
-        class="shrink-0 border-b border-default px-4 py-3 xl:w-60 xl:overflow-y-auto xl:border-e xl:border-b-0 xl:px-3"
+        class="shrink-0 border-default bg-default max-xl:border-b xl:border-e px-4 py-3 sm:px-6 xl:w-56 xl:overflow-y-auto xl:px-3 xl:py-4"
         :class="{ 'max-lg:hidden': view.messageId }"
       />
       <div class="flex min-h-0 min-w-0 flex-1">
         <section
           aria-label="Messages"
-          class="overflow-y-auto border-default max-lg:min-w-0 max-lg:flex-1 lg:w-80 lg:shrink-0 lg:border-e 2xl:w-96"
+          class="overflow-y-auto border-default lg:border-e max-lg:min-w-0 max-lg:flex-1 lg:w-88 lg:shrink-0 2xl:w-104"
           :class="{ 'max-lg:hidden': view.messageId }"
         >
           <MessageList
@@ -80,7 +87,7 @@ async function handleRefresh() {
         </section>
         <section
           aria-label="Open Message"
-          class="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6"
+          class="min-w-0 flex-1 overflow-y-auto bg-default p-4 sm:p-6 lg:px-9"
           :class="{ 'max-lg:hidden': !view.messageId }"
         >
           <template v-if="view.messageId">
@@ -100,15 +107,13 @@ async function handleRefresh() {
               @start-over="showNewest('')"
             />
           </template>
-          <UEmpty
+          <EmptyNote
             v-else
-            variant="naked"
-            icon="i-lucide-mail-open"
             title="No Message is open"
             description="Open one to see its text, OTP and links."
           />
         </section>
       </div>
-    </template>
-  </UDashboardPanel>
+    </div>
+  </DashboardPage>
 </template>
