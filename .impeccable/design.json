@@ -1,0 +1,569 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T03:47:46.340019+00:00",
+  "title": "Design System: Mail Poller",
+  "extensions": {
+    "colorMeta": {
+      "pitch-100": {
+        "role": "primary",
+        "displayName": "Pitch 100",
+        "tonalRamp": [
+          "#12214a",
+          "#1c3272",
+          "#213b96",
+          "#3256df",
+          "#739cff",
+          "#a1c0ff",
+          "#dee9ff",
+          "#eff5ff"
+        ]
+      },
+      "pitch-200": {
+        "role": "primary",
+        "displayName": "Pitch 200",
+        "tonalRamp": [
+          "#12214a",
+          "#1c3272",
+          "#213b96",
+          "#3256df",
+          "#739cff",
+          "#a1c0ff",
+          "#dee9ff",
+          "#eff5ff"
+        ]
+      },
+      "pitch-300": {
+        "role": "primary",
+        "displayName": "Pitch 300",
+        "tonalRamp": [
+          "#12214a",
+          "#1c3272",
+          "#213b96",
+          "#3256df",
+          "#739cff",
+          "#a1c0ff",
+          "#dee9ff",
+          "#eff5ff"
+        ]
+      },
+      "pitch-600": {
+        "role": "primary",
+        "displayName": "Pitch 600",
+        "tonalRamp": [
+          "#12214a",
+          "#1c3272",
+          "#213b96",
+          "#3256df",
+          "#739cff",
+          "#a1c0ff",
+          "#dee9ff",
+          "#eff5ff"
+        ]
+      },
+      "pitch-900": {
+        "role": "primary",
+        "displayName": "Pitch 900",
+        "tonalRamp": [
+          "#12214a",
+          "#1c3272",
+          "#213b96",
+          "#3256df",
+          "#739cff",
+          "#a1c0ff",
+          "#dee9ff",
+          "#eff5ff"
+        ]
+      },
+      "turf-50": {
+        "role": "neutral",
+        "displayName": "Turf 50",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "turf-100": {
+        "role": "neutral",
+        "displayName": "Turf 100",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "turf-200": {
+        "role": "neutral",
+        "displayName": "Turf 200",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "turf-300": {
+        "role": "neutral",
+        "displayName": "Turf 300",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "turf-400": {
+        "role": "neutral",
+        "displayName": "Turf 400",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "turf-500": {
+        "role": "neutral",
+        "displayName": "Turf 500",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "turf-600": {
+        "role": "neutral",
+        "displayName": "Turf 600",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "turf-800": {
+        "role": "neutral",
+        "displayName": "Turf 800",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "turf-900": {
+        "role": "neutral",
+        "displayName": "Turf 900",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "turf-950": {
+        "role": "neutral",
+        "displayName": "Turf 950",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "booked-50": {
+        "role": "secondary",
+        "displayName": "Booked 50",
+        "tonalRamp": [
+          "#3d070d",
+          "#6b141d",
+          "#87131f",
+          "#cf1f2e",
+          "#ee7680",
+          "#f39aa0",
+          "#fbdcdd",
+          "#fdf0f0"
+        ]
+      },
+      "booked-400": {
+        "role": "secondary",
+        "displayName": "Booked 400",
+        "tonalRamp": [
+          "#3d070d",
+          "#6b141d",
+          "#87131f",
+          "#cf1f2e",
+          "#ee7680",
+          "#f39aa0",
+          "#fbdcdd",
+          "#fdf0f0"
+        ]
+      },
+      "booked-500": {
+        "role": "secondary",
+        "displayName": "Booked 500",
+        "tonalRamp": [
+          "#3d070d",
+          "#6b141d",
+          "#87131f",
+          "#cf1f2e",
+          "#ee7680",
+          "#f39aa0",
+          "#fbdcdd",
+          "#fdf0f0"
+        ]
+      },
+      "booked-700": {
+        "role": "secondary",
+        "displayName": "Booked 700",
+        "tonalRamp": [
+          "#3d070d",
+          "#6b141d",
+          "#87131f",
+          "#cf1f2e",
+          "#ee7680",
+          "#f39aa0",
+          "#fbdcdd",
+          "#fdf0f0"
+        ]
+      },
+      "booked-800": {
+        "role": "secondary",
+        "displayName": "Booked 800",
+        "tonalRamp": [
+          "#3d070d",
+          "#6b141d",
+          "#87131f",
+          "#cf1f2e",
+          "#ee7680",
+          "#f39aa0",
+          "#fbdcdd",
+          "#fdf0f0"
+        ]
+      },
+      "booked-950": {
+        "role": "secondary",
+        "displayName": "Booked 950",
+        "tonalRamp": [
+          "#3d070d",
+          "#6b141d",
+          "#87131f",
+          "#cf1f2e",
+          "#ee7680",
+          "#f39aa0",
+          "#fbdcdd",
+          "#fdf0f0"
+        ]
+      },
+      "caution-400": {
+        "role": "secondary",
+        "displayName": "Caution 400",
+        "tonalRamp": [
+          "#2c1f00",
+          "#4c3700",
+          "#654900",
+          "#a87c00",
+          "#ffd21f",
+          "#ffde4a",
+          "#fff4bd",
+          "#fffbe6"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "sheet-dark": {
+        "role": "neutral",
+        "displayName": "Sheet Dark",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "stripe-dark": {
+        "role": "neutral",
+        "displayName": "Stripe Dark",
+        "tonalRamp": [
+          "#0d1729",
+          "#172746",
+          "#293955",
+          "#52627c",
+          "#8899b6",
+          "#b7c4da",
+          "#edf2fa",
+          "#f5f8fe"
+        ]
+      },
+      "worked-light": {
+        "role": "secondary",
+        "displayName": "Worked Light",
+        "tonalRamp": [
+          "oklch(15% 0.02 165)",
+          "oklch(25% 0.04 165)",
+          "oklch(35% 0.06 165)",
+          "oklch(45% 0.09 165)",
+          "oklch(60% 0.12 165)",
+          "oklch(75% 0.1 165)",
+          "oklch(88% 0.05 165)",
+          "oklch(95% 0.02 165)"
+        ]
+      },
+      "worked-dark": {
+        "role": "secondary",
+        "displayName": "Worked Dark",
+        "tonalRamp": [
+          "oklch(15% 0.02 165)",
+          "oklch(25% 0.04 165)",
+          "oklch(35% 0.06 165)",
+          "oklch(45% 0.09 165)",
+          "oklch(60% 0.12 165)",
+          "oklch(75% 0.1 165)",
+          "oklch(88% 0.05 165)",
+          "oklch(95% 0.02 165)"
+        ]
+      },
+      "amber-light": {
+        "role": "secondary",
+        "displayName": "Amber Light",
+        "tonalRamp": [
+          "oklch(15% 0.02 65)",
+          "oklch(25% 0.04 65)",
+          "oklch(35% 0.06 65)",
+          "oklch(45% 0.09 65)",
+          "oklch(60% 0.12 65)",
+          "oklch(75% 0.1 65)",
+          "oklch(88% 0.05 65)",
+          "oklch(95% 0.02 65)"
+        ]
+      },
+      "amber-dark": {
+        "role": "secondary",
+        "displayName": "Amber Dark",
+        "tonalRamp": [
+          "oklch(15% 0.02 65)",
+          "oklch(25% 0.04 65)",
+          "oklch(35% 0.06 65)",
+          "oklch(45% 0.09 65)",
+          "oklch(60% 0.12 65)",
+          "oklch(75% 0.1 65)",
+          "oklch(88% 0.05 65)",
+          "oklch(95% 0.02 65)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Found OTP."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Sheet, summary and dialog headings."
+      },
+      "section-title": {
+        "displayName": "Section Title",
+        "purpose": "Form sections and supporting panels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Operational text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Controls and field labels."
+      },
+      "detail": {
+        "displayName": "Detail",
+        "purpose": "Times, addresses and table headings."
+      }
+    },
+    "shadows": [
+      {
+        "name": "floating",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "Floating dialogs and menus only."
+      }
+    ],
+    "motion": [
+      {
+        "name": "run-out",
+        "value": "600ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Poll route extends once; disabled with reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "activity-columns",
+        "value": "1400px"
+      },
+      {
+        "name": "poll-container",
+        "value": "768px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "description": "Primary button from the shipped Airmail dashboard.",
+      "html": "<button class=\"ds-primary\">Add Mailbox</button>",
+      "css": ".ds-primary{font-family:var(--font-sans);font-size:15px;font-weight:600;border-radius:9px;padding:8px 12px;cursor:pointer;transition:color 150ms,background-color 150ms;border:0;background:var(--ui-primary);color:var(--ui-text-inverted)}.ds-primary:hover,.ds-primary:active{background:color-mix(in srgb,var(--ui-primary) 75%,transparent)}.ds-primary:focus-visible{outline:3px solid var(--focus);outline-offset:2px;}",
+      "refersTo": "button-primary"
+    },
+    {
+      "name": "Outline button",
+      "kind": "button",
+      "description": "Outline button from the shipped Airmail dashboard.",
+      "html": "<button class=\"ds-outline\">Copy</button>",
+      "css": ".ds-outline{font-family:var(--font-sans);font-size:15px;font-weight:600;border-radius:9px;padding:8px 12px;cursor:pointer;transition:color 150ms,background-color 150ms;background:transparent;border:1px solid color-mix(in srgb,var(--ui-primary) 50%,transparent);color:var(--ui-primary)}.ds-outline:hover,.ds-outline:active{background:color-mix(in srgb,var(--ui-primary) 10%,transparent)}.ds-outline:focus-visible{outline:3px solid var(--focus);outline-offset:2px;}",
+      "refersTo": "button-outline"
+    },
+    {
+      "name": "Ghost button",
+      "kind": "button",
+      "description": "Ghost button from the shipped Airmail dashboard.",
+      "html": "<button class=\"ds-ghost\">Refresh</button>",
+      "css": ".ds-ghost{font-family:var(--font-sans);font-size:15px;font-weight:600;border-radius:9px;padding:8px 12px;cursor:pointer;transition:color 150ms,background-color 150ms;border:0;background:transparent;color:var(--ui-primary)}.ds-ghost:hover,.ds-ghost:active{background:color-mix(in srgb,var(--ui-primary) 10%,transparent)}.ds-ghost:focus-visible{outline:3px solid var(--focus);outline-offset:2px;}",
+      "refersTo": "button-ghost"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "description": "Field from the shipped Airmail dashboard.",
+      "html": "<label class=\"ds-label\">Name<input class=\"ds-input\" placeholder=\"Mailbox name\"></label>",
+      "css": ".ds-label{display:grid;gap:4px;font:600 15px var(--font-sans);color:var(--ui-text-highlighted)}.ds-input{font:400 16px/20px var(--font-sans);padding:8px 12px;border:1px solid var(--ui-border-accented);border-radius:9px;background:var(--ui-bg);color:var(--ui-text)}.ds-input:focus{outline:2px solid var(--ui-primary);outline-offset:-1px}",
+      "refersTo": "input"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "description": "Navigation from the shipped Airmail dashboard.",
+      "html": "<nav class=\"ds-nav\"><a href=\"#mailboxes\" aria-current=\"page\">Mailboxes</a><a href=\"#clients\">Clients</a><a href=\"#activity\">Activity log</a></nav>",
+      "css": ".ds-nav{display:grid;gap:4px;width:208px;font:600 15px var(--font-sans);background:var(--ui-bg)}.ds-nav a{padding:10px 12px;border-radius:12px;text-decoration:none;color:var(--ui-text-muted)}.ds-nav a:hover{background:var(--ui-bg-elevated);color:var(--ui-text-highlighted)}.ds-nav a[aria-current]{color:var(--ui-primary);background:color-mix(in srgb,var(--ui-primary) 10%,transparent)}.ds-nav a:focus-visible{outline:3px solid var(--focus);outline-offset:2px;outline-offset:-3px}",
+      "refersTo": "rail"
+    },
+    {
+      "name": "Sheet",
+      "kind": "card",
+      "description": "Sheet from the shipped Airmail dashboard.",
+      "html": "<section class=\"ds-sheet\"><h2>Latest Polls</h2><p>No Poll in the last 7 days.</p></section>",
+      "css": ".ds-sheet{padding:20px 24px;border:1px solid var(--ui-border);border-radius:16px;background:var(--ui-bg);color:var(--ui-text);font:400 15px/1.45 var(--font-sans)}.ds-sheet h2{margin:0;font-size:20px;font-weight:700;letter-spacing:-.025em}.ds-sheet p{color:var(--ui-text-muted)}",
+      "refersTo": "sheet"
+    },
+    {
+      "name": "Poll route",
+      "kind": "custom",
+      "description": "Poll route from the shipped Airmail dashboard.",
+      "html": "<div class=\"ds-route\" aria-label=\"Match after 18 seconds\"><span class=\"ds-track\"><span class=\"ds-run\"></span></span><strong>18s</strong></div>",
+      "css": ".ds-route{display:flex;align-items:center;gap:20px;max-width:480px;color:var(--worked);font:600 15px var(--font-sans);font-variant-numeric:tabular-nums}.ds-track{position:relative;display:block;flex:1;height:4px;background:var(--ui-bg-accented);border-radius:9999px}.ds-run{position:absolute;left:0;top:-2px;width:15%;height:8px;background:var(--worked);border-radius:9999px;animation:ds-run-out 600ms cubic-bezier(.16,1,.3,1)}.ds-run:after{content:\"\";position:absolute;right:-6px;top:-2px;width:12px;height:12px;border-radius:50%;background:var(--worked);box-shadow:0 0 0 2px var(--ui-bg)}@keyframes ds-run-out{from{transform:translateX(-100%)}}@media(prefers-reduced-motion:reduce){.ds-run{animation:none}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Airmail",
+    "overview": "Airmail stationery turns diagnosis into a readable route: a light navigation rail, white sheets on a cool blue canvas, deep ink text and blue actions. Thin rules align dense operational facts; slim routes show where a Poll ended. Dark mode uses ink surfaces with lighter blue actions.\n\nThe envelope wordmark is the only illustrative motif. Product language stays literal: Mailbox, Message, Poll, Bookmark, Client, OTP and Activity log. Fonts and icons are bundled with the application.",
+    "keyCharacteristics": [
+      "White sheets and thin rules on a cool canvas.",
+      "Normal-width Archivo with compact, semibold headings.",
+      "Tabular times and a shared Poll route.",
+      "Quiet error tints with explicit recovery actions."
+    ],
+    "rules": [
+      {
+        "name": "The Shape And Word Rule",
+        "body": "Status meaning must remain legible without its color.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do use semantic theme variables so sheets, text and actions follow color mode.",
+      "Do pair status color with an icon, shape or explicit outcome text.",
+      "Do keep Poll routes and their adjacent facts equivalent.",
+      "Do keep text contrast at least 4.5 to 1 and preserve keyboard focus.",
+      "Do bundle fonts and icons on the dashboard’s own origin."
+    ],
+    "donts": [
+      "Don’t restore the green rail, lawn stripes, scoreboard type or football status cards.",
+      "Don’t use red for a revoked Client or a Poll without a match.",
+      "Don’t make page sections float with decorative shadows.",
+      "Don’t place Mailbox or Client forms in dialogs.",
+      "Don’t import remote imagery, fonts or icon services."
+    ]
+  }
+}
