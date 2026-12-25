@@ -1,0 +1,16 @@
+services:
+  mail-poller:
+    build: .
+    image: mail-poller
+    container_name: mail-poller
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file: mail-poller.env
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - data:/data
+
+volumes:
+  data:
+    name: mail-poller-data
