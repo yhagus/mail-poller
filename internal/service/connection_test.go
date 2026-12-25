@@ -247,7 +247,11 @@ func TestTemporaryServerProblemIsNotARejectedLogin(t *testing.T) {
 		server.OnLogin(func(string) error {
 			return &imap.Error{Type: imap.StatusResponseTypeNo, Code: code, Text: "Try again later"}
 		})
-		admin.testMailbox("signup").wantConnectionError("mailbox_unreachable", "network")
+		res := admin.testMailbox("signup")
+		res.wantConnectionError("mailbox_unreachable", "network")
+		if details := res.wantError(http.StatusBadGateway, "mailbox_unreachable"); details["stage"] != "login" {
+			t.Errorf("%s: details = %v, want login stage", code, details)
+		}
 		if got := admin.mailbox("signup").LoginStatus; got != "unknown" {
 			t.Errorf("%s: login status = %q, want it still unknown", code, got)
 		}

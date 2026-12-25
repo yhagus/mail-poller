@@ -164,6 +164,8 @@ func mailboxError(err error) error {
 		return invalidField("name", "Another Mailbox already has this name.")
 	case errors.Is(err, provider.ErrLoginRejected):
 		return errLoginRejected
+	case errors.Is(err, provider.ErrLoginInterrupted):
+		return errLoginInterrupted
 	case errors.Is(err, provider.ErrUnreachable):
 		return errMailServerUnreachable
 	case errors.Is(err, provider.ErrCertificate):

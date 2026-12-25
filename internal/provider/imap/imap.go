@@ -98,13 +98,25 @@ func dial(ctx context.Context, settings provider.Settings, tlsConfig *tls.Config
 	return dialer.DialContext(ctx, "tcp", addr)
 }
 
-// startClient waits for the server's greeting, and for TLS when conn is still plain.
+// startClient finishes TLS and capability discovery before allowing a login.
 func startClient(conn net.Conn, mode provider.TLSMode, tlsConfig *tls.Config) (*imapclient.Client, error) {
+	var client *imapclient.Client
+	var err error
 	if mode == provider.ImplicitTLS {
-		client := imapclient.New(conn, nil)
-		return client, client.WaitGreeting()
+		client = imapclient.New(conn, nil)
+		err = client.WaitGreeting()
+	} else {
+		client, err = imapclient.NewStartTLS(conn, &imapclient.Options{TLSConfig: tlsConfig})
 	}
-	return imapclient.NewStartTLS(conn, &imapclient.Options{TLSConfig: tlsConfig})
+	if err != nil {
+		return nil, err
+	}
+	// go-imap requests missing capabilities asynchronously. Some IMAP proxies
+	// stop responding if LOGIN arrives while that request is still pending.
+	if client.Caps() == nil {
+		return nil, provider.ErrUnreachable
+	}
+	return client, nil
 }
 
 // await returns the result of step, which talks to the mail server over conn. When ctx
@@ -179,7 +191,7 @@ type connection struct {
 // Login implements provider.Connection. Any refusal counts as rejected credentials,
 // because older servers give no reason.
 func (c *connection) Login(ctx context.Context) (provider.Session, error) {
-	return within(ctx, c.link, loginTimeout, func() (provider.Session, error) {
+	session, err := within(ctx, c.link, loginTimeout, func() (provider.Session, error) {
 		err := c.client.Login(c.username, string(c.password)).Wait()
 		if err == nil {
 			return &session{link: c.link}, nil
@@ -190,6 +202,10 @@ func (c *connection) Login(ctx context.Context) (provider.Session, error) {
 		}
 		return nil, provider.ErrUnreachable
 	})
+	if errors.Is(err, provider.ErrUnreachable) {
+		return nil, provider.ErrLoginInterrupted
+	}
+	return session, err
 }
 
 // Close implements provider.Connection. The error is dropped as in session.Close.

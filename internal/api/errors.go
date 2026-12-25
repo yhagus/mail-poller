@@ -93,6 +93,12 @@ var (
 		message: "The mail server rejected the login. Check the username and password.",
 		details: map[string]string{"reason": "login"},
 	}
+	errLoginInterrupted = &apiError{
+		status:  http.StatusBadGateway,
+		code:    "mailbox_unreachable",
+		message: "The IMAP server accepted the connection but sign-in could not finish. Try again later.",
+		details: map[string]string{"reason": "network", "stage": "login"},
+	}
 	errMailServerUnreachable = &apiError{
 		status:  http.StatusBadGateway,
 		code:    "mailbox_unreachable",

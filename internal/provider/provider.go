@@ -5,6 +5,7 @@ package provider
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/yhagus/mail-poller/internal/config"
 )
@@ -15,6 +16,8 @@ var (
 	// ErrUnreachable is a network problem, or a server that doesn't speak the protocol
 	// or can't take a login now. Trying again later can succeed.
 	ErrUnreachable = errors.New("the mail server can't be reached")
+	// ErrLoginInterrupted means the connection succeeded but sign-in could not finish.
+	ErrLoginInterrupted = fmt.Errorf("login interrupted: %w", ErrUnreachable)
 	// ErrCertificate means that the server's certificate isn't valid for its host.
 	ErrCertificate = errors.New("the mail server's certificate isn't valid")
 	// ErrLoginRejected means that the server refused the credentials. Trying them again
